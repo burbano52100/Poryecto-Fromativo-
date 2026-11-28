@@ -62,6 +62,8 @@ PostgreSQL 14+ es el motor relacional exclusivo de SARA. Este documento describe
   - `metodo_verificacion` (`metodo_verificacion`: `'facial'`, `'qr'`, `'manual'`)
   - `registrado_por` (UUID, FK -> `usuarios(id)`)
   - `estado` (`estado_venta`: `'completada'`, `'anulada'`)
+  - `entregado_en` (TIMESTAMPTZ): cuándo se entregó el almuerzo; NULL = falta entregar (migración 021, ADR 029)
+  - `entregado_por` (UUID, FK -> `usuarios(id)`): quién marcó la entrega
 - **`movimientos_saldo`**: Bitácora de transacciones de billetera (`tipo`: `'recarga'`, `'consumo'`, `'ajuste'`).
 
 ### 2.3 Cartera de Deudas
@@ -158,4 +160,8 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 ### Migración 008: visitas con institución y responsable en texto
 - `008_visitas_nombres_texto.sql` agrega `institucion_nombre` y `responsable_nombre`, copia los nombres de las visitas que ya existían (la institución desde `instituciones` y el responsable desde el instructor o `nombre_instructor_ext`, sin el sufijo "(Instructor SENA)" del instructor demo) y los deja obligatorios con máximo 150 caracteres.
 - `institucion_id` deja de ser obligatoria, se elimina `chk_instructor_presente` y la FK a `instituciones` pasa de `ON DELETE CASCADE` a `ON DELETE SET NULL`: borrar una institución ya no borra visitas.
+- Es idempotente y no borra datos. Se aplica con `cd backend && npm run migrate:dev`.
+
+### Migración 021: entrega del almuerzo (ADR 029)
+- `021_entrega_almuerzo.sql` agrega a `ventas` `entregado_en` y `entregado_por` y un índice parcial sobre las entregadas. `metodo_verificacion` guarda desde ahora cómo se confirmó la entrega (`manual` o `facial`).
 - Es idempotente y no borra datos. Se aplica con `cd backend && npm run migrate:dev`.

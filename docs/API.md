@@ -274,7 +274,7 @@ En cada petición se verifica el JWT y se consulta al usuario en la base de dato
 
 ### `GET /api/grupos`
 - **Rol requerido**: `encargado`
-- **Respuesta 200**: `[{ id, ficha, program, shift, instructor, studentsCount, reservasHoy, pendientesHoy, pagadosHoy, gratisHoy }]`. `studentsCount` cuenta los aprendices activos registrados en la ficha.
+- **Respuesta 200**: `[{ id, ficha, program, shift, instructor, studentsCount, reservasHoy, pendientesHoy, pagadosHoy, gratisHoy, entregadosHoy }]`. `studentsCount` cuenta los aprendices activos registrados en la ficha.
 
 ### `GET /api/grupos/mis-fichas`
 - **Rol requerido**: `instructor`
@@ -282,12 +282,16 @@ En cada petición se verifica el JWT y se consulta al usuario en la base de dato
 
 ### `GET /api/grupos/:id/aprendices`
 - **Rol requerido**: `encargado`
-- **Respuesta 200**: `{ ficha: { id, codigo_ficha, programa }, aprendices: [{ id, name, document, email, es_beneficiario, venta_id, precio, estado_pago, payment_status, fecha_hora }] }`. Incluye solo los aprendices de la ficha que reservaron **hoy**; los instructores no aparecen.
+- **Respuesta 200**: `{ ficha: { id, codigo_ficha, programa }, aprendices: [{ id, name, document, email, es_beneficiario, venta_id, precio, estado_pago, payment_status, fiado, entregado_en, fecha_hora }] }`. Incluye solo los aprendices de la ficha que reservaron **hoy**; los instructores no aparecen. `entregado_en` es `null` mientras falta entregar (ADR 029).
+
+### `GET /api/grupos/instructores-hoy`
+- **Rol requerido**: `encargado`
+- **Respuesta 200**: `{ instructores: [...], caja_cerrada }`, con las mismas columnas que los aprendices: todos los instructores que reservaron hoy (QR, fiado o de contado), con su pago y su entrega (ADR 029).
 
 ### `PATCH /api/grupos/ventas/:ventaId/pago`
 - **Rol requerido**: `encargado`
 - **Body**: `{ "pagado": true | false }`
-- **Errores**: `400` si la venta es gratis (beneficiario), si no es de un aprendiz (los instructores van en Cartera de Deudas) o si está anulada; `404` si no existe.
+- **Errores**: `400` si la venta es gratis (beneficiario), si no es de un aprendiz (los instructores van en Cartera de Deudas) o si está anulada; `404` si no existe; `409` si se pide `pagado: false` de un almuerzo ya entregado.
 
 ---
 
@@ -502,3 +506,14 @@ Solo `encargado`.
 
 ### `POST /api/comprobantes/:id/rechazar`
 - **Body**: `{ "motivo": "3 a 300 caracteres" }`. La persona ve el motivo y tiene otros 15 minutos para subir otro comprobante.
+
+---
+
+## 15. Entrega del almuerzo (`/api/entregas`, ADR 029)
+Solo `encargado`.
+
+### `POST /api/entregas`
+- **Body**: `{ "venta_id": "uuid" }` o `{ "usuario_id": "uuid" }` (uno de los dos), y `"metodo": "manual" | "facial"` (por defecto `manual`). Con `usuario_id` se entrega la reserva de hoy de esa persona: así lo llamará el módulo de reconocimiento facial.
+- **Respuesta 200**: `{ venta_id, usuario_id, nombre, entregado_en, metodo_verificacion, message }`
+- **Errores**: `400` si el cuerpo no es válido; `403` si no es encargado; `404` si la reserva no existe o la persona no reservó hoy; `409` si la reserva fue anulada, es de otro día, falta pagarla con el QR o ya se entregó.
+- `GET /api/consumos`, `GET /api/menus/activo` (`mi_reserva`) y `GET /api/ventas` (`transacciones`) traen `entregado_en`.

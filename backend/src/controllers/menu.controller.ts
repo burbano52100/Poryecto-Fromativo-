@@ -101,13 +101,14 @@ export const getActiveMenu = async (req: AuthenticatedRequest, res: Response, ne
       metodo_pago: string;
       vence_en: string | null;
       comprobante: { estado: string; motivo: string | null } | null;
+      entregado_en: string | null;
     } | null = null;
 
     if (req.user?.id && esMenuReal) {
       // Las reservas con QR sin comprobante a tiempo se anulan antes de mostrar el cupo (ADR 027)
       await liberarReservasVencidas();
       const reservaRes = await query(
-        `SELECT v.id, v.estado_pago, v.precio_cobrado::float8 as precio, v.metodo_pago, v.vence_en,
+        `SELECT v.id, v.estado_pago, v.precio_cobrado::float8 as precio, v.metodo_pago, v.vence_en, v.entregado_en,
                 c.estado AS comprobante_estado, c.motivo AS comprobante_motivo
          FROM ventas v
          LEFT JOIN LATERAL (
@@ -129,6 +130,8 @@ export const getActiveMenu = async (req: AuthenticatedRequest, res: Response, ne
             comprobante: fila.comprobante_estado
               ? { estado: fila.comprobante_estado, motivo: fila.comprobante_motivo }
               : null,
+            // Entrega del almuerzo (ADR 029): null mientras falta entregar
+            entregado_en: fila.entregado_en ? new Date(fila.entregado_en).toISOString() : null,
           }
         : null;
     }

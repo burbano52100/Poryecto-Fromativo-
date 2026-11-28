@@ -39,6 +39,8 @@ export interface MiReserva {
   vence_en?: string | null;
   /** Último comprobante subido para esta reserva. */
   comprobante?: { estado: EstadoComprobante; motivo: string | null } | null;
+  /** Cuándo se entregó el almuerzo (ADR 029); null mientras falta entregar. */
+  entregado_en?: string | null;
 }
 
 /** Menú tal como lo lista GET /api/menus (historial del Encargado). */
@@ -106,6 +108,8 @@ export interface Consumo {
   metodo_pago?: string;
   vence_en?: string | null;
   comprobante_estado?: EstadoComprobante | null;
+  /** Cuándo se entregó el almuerzo (ADR 029); null mientras falta entregar. */
+  entregado_en?: string | null;
   status: 'RESERVED' | 'CONSUMED';
 }
 
@@ -171,6 +175,8 @@ export interface ReporteVentas {
     beneficiario: boolean;
     origen: 'reserva' | 'invitado' | 'especial';
     personas: number;
+    /** Solo reservas: cuándo se entregó el almuerzo (ADR 029). */
+    entregado_en?: string | null;
   }[];
 }
 
@@ -445,6 +451,8 @@ export interface Grupo {
   pendientesHoy: number;
   pagadosHoy: number;
   gratisHoy: number;
+  /** Almuerzos de hoy ya entregados (ADR 029). */
+  entregadosHoy: number;
 }
 
 export interface AprendizConReserva {
@@ -456,6 +464,10 @@ export interface AprendizConReserva {
   venta_id: string;
   precio: number;
   estado_pago: EstadoPago;
+  /** Almuerzo del instructor que se suma a su cuenta del mes (ADR 028). */
+  fiado?: boolean;
+  /** Cuándo se entregó el almuerzo (ADR 029); null mientras falta entregar. */
+  entregado_en?: string | null;
   fecha_hora: string;
 }
 
@@ -468,6 +480,19 @@ export interface AprendicesDeGrupo {
 export interface InstructoresContadoHoy {
   instructores: AprendizConReserva[];
   caja_cerrada: boolean;
+}
+
+/** GET /api/grupos/instructores-hoy: todos los instructores que reservaron hoy (ADR 029). */
+export type InstructoresHoy = InstructoresContadoHoy;
+
+/** POST /api/entregas (ADR 029). */
+export interface EntregaRegistrada {
+  venta_id: string;
+  usuario_id: string;
+  nombre: string;
+  entregado_en: string;
+  metodo_verificacion: 'manual' | 'facial';
+  message: string;
 }
 
 

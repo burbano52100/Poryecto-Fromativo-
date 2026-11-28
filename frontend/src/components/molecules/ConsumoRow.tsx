@@ -8,7 +8,9 @@ import type { Consumo } from '../../types/api';
  * y su estado de pago tal como lo marcó el Encargado.
  */
 export const ConsumoRow = ({ consumo }: { consumo: Consumo }) => {
-  const reservado = consumo.status === 'RESERVED';
+  // Ya entregado (ADR 029) cuenta como recibido aunque el menú sea de hoy
+  const entregado = Boolean(consumo.entregado_en);
+  const reservado = consumo.status === 'RESERVED' && !entregado;
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -26,7 +28,7 @@ export const ConsumoRow = ({ consumo }: { consumo: Consumo }) => {
           <div className="mt-0.5 flex items-center gap-2 text-xs text-muted">
             <span>{consumo.date}</span>
             <Chip size="sm" variant="soft" color={reservado ? 'accent' : 'default'}>
-              {reservado ? 'Reservado' : 'Consumido'}
+              {entregado ? 'Entregado' : reservado ? 'Reservado' : 'Consumido'}
             </Chip>
             {consumo.fiado && (
               <Chip size="sm" variant="soft" color="warning">

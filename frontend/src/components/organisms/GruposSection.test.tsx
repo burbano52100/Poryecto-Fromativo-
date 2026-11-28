@@ -17,6 +17,7 @@ const GRUPO: Grupo = {
   pendientesHoy: 1,
   pagadosHoy: 0,
   gratisHoy: 1,
+  entregadosHoy: 0,
 };
 
 const APRENDICES: AprendicesDeGrupo = {
@@ -33,11 +34,11 @@ const APRENDICES: AprendicesDeGrupo = {
   ],
 };
 
-describe('Grupos del Encargado: instructores de contado', () => {
-  it('muestra a los instructores que pagan hoy en la ventanilla y permite marcar Pagado', async () => {
+describe('Grupos del Encargado: instructores de hoy', () => {
+  it('muestra a los instructores que reservaron hoy y permite marcar Pagado', async () => {
     vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) =>
       respuesta(
-        url === '/grupos/instructores-contado'
+        url === '/grupos/instructores-hoy'
           ? {
               instructores: [
                 {
@@ -53,20 +54,20 @@ describe('Grupos del Encargado: instructores de contado', () => {
     const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue(respuesta({ estado_pago: 'pagado' }));
     renderConProveedores(<GruposSection />);
 
-    expect(await screen.findByText('Instructores que pagan en la ventanilla')).toBeInTheDocument();
+    expect(await screen.findByText('Instructores con almuerzo hoy')).toBeInTheDocument();
     const pago = screen.getByRole('group', { name: 'Pago de Instructora Contado' });
     await userEvent.click(within(pago).getByRole('button', { name: 'Pagado' }));
     expect(patch).toHaveBeenCalledWith('/grupos/ventas/venta-instructora/pago', { pagado: true });
   });
 
-  it('sin instructores de contado hoy, la tarjeta no aparece', async () => {
+  it('sin instructores hoy, la tarjeta no aparece', async () => {
     vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) =>
-      respuesta(url === '/grupos/instructores-contado' ? { instructores: [], caja_cerrada: false } : [GRUPO])
+      respuesta(url === '/grupos/instructores-hoy' ? { instructores: [], caja_cerrada: false } : [GRUPO])
     );
     renderConProveedores(<GruposSection />);
 
     expect(await screen.findByRole('button', { name: /Ficha 2847251/ })).toBeInTheDocument();
-    expect(screen.queryByText('Instructores que pagan en la ventanilla')).not.toBeInTheDocument();
+    expect(screen.queryByText('Instructores con almuerzo hoy')).not.toBeInTheDocument();
   });
 });
 
@@ -94,6 +95,42 @@ describe('Grupos del Encargado', () => {
 
     await userEvent.click(within(pagoCarlos).getByRole('button', { name: 'Pagado' }));
     expect(patch).toHaveBeenCalledWith('/grupos/ventas/venta-carlos/pago', { pagado: true });
+  });
+
+  it('marca a mano la entrega de lo pagado o gratis y muestra quién ya recibió (ADR 029)', async () => {
+    const aprendices: AprendicesDeGrupo = {
+      ...APRENDICES,
+      aprendices: [
+        { ...APRENDICES.aprendices[0] },
+        { ...APRENDICES.aprendices[1] },
+        {
+          id: 'a3', name: 'Diana Entregada', document: '1003', email: null, es_beneficiario: false,
+          venta_id: 'venta-diana', precio: 5000, estado_pago: 'pagado', fecha_hora: '2026-11-02T13:00:00Z',
+          entregado_en: '2026-11-02T17:05:00Z',
+        },
+      ],
+    };
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) =>
+      respuesta(url === '/grupos' ? [{ ...GRUPO, reservasHoy: 3, entregadosHoy: 1 }] : aprendices)
+    );
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue(respuesta({ venta_id: 'venta-ana' }));
+    renderConProveedores(<GruposSection />);
+
+    expect(await screen.findByText('1 entregados')).toBeInTheDocument();
+    expect(screen.getByText('2 por entregar')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Ficha 2847251/ }));
+
+    // Diana ya recibió; Carlos aún no paga con el QR, así que no se le entrega
+    expect(await screen.findByText(/Entregado 12:05/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Entregar a Diana Entregada' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Entregar a Carlos Normal' })).not.toBeInTheDocument();
+    expect(screen.getByText('Entrega al pagar')).toBeInTheDocument();
+    // Lo entregado ya no vuelve a "No pagado"
+    const pagoDiana = screen.getByRole('group', { name: 'Pago de Diana Entregada' });
+    expect(within(pagoDiana).getByRole('button', { name: 'No pagado' })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Entregar a Ana Beneficiaria' }));
+    expect(post).toHaveBeenCalledWith('/entregas', { venta_id: 'venta-ana', metodo: 'manual' });
   });
 
   it('ordena las fichas de la que más reservó hoy a la que menos', async () => {

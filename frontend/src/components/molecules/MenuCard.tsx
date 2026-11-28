@@ -1,7 +1,6 @@
 import { Card, Chip } from '@heroui/react';
-import { Award, Calendar, CheckCircle2, Clock, Info, NotebookPen, QrCode } from 'lucide-react';
+import { Award, Calendar, CheckCircle2, Clock, Info, NotebookPen, PackageCheck, QrCode } from 'lucide-react';
 import { Button } from '../atoms/Button';
-import { EstadoPagoBadge } from '../atoms/EstadoPagoBadge';
 import { resolverImagen } from '../../lib/assets';
 import type { MiReserva } from '../../types/api';
 
@@ -57,6 +56,17 @@ export const MenuCard = ({
     ? new Date(reservation.vence_en).toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: 'numeric', minute: '2-digit' })
     : null;
   const reservando = pending !== null;
+  // El pago y la entrega van aparte (ADR 029): "Pagado · falta entregar" hasta que se entrega a las 12 m
+  const entregadoA = reservation?.entregado_en
+    ? new Date(reservation.entregado_en).toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: 'numeric', minute: '2-digit' })
+    : null;
+  const comoPago = fiado
+    ? 'Fiado'
+    : reservation?.estado_pago === 'gratis'
+      ? 'Gratis'
+      : reservation?.estado_pago === 'pagado'
+        ? 'Pagado'
+        : 'Por pagar';
 
   return (
     // Es la tarea principal del aprendiz y del instructor: borde y precio en el color del perfil
@@ -131,22 +141,25 @@ export const MenuCard = ({
                 </Button>
               )}
             </div>
+          ) : reservation && entregadoA ? (
+            <div className="flex flex-col items-end gap-1">
+              <span className="inline-flex items-center gap-1.5 text-sm font-medium text-success">
+                <PackageCheck className="size-4" /> Entregado
+              </span>
+              <p className="text-xs text-muted">Recibiste tu almuerzo a las {entregadoA}</p>
+            </div>
           ) : reservation ? (
             <div className="flex flex-col items-end gap-1">
               <span className="inline-flex items-center gap-1.5 text-sm font-medium text-success">
                 <CheckCircle2 className="size-4" /> Almuerzo reservado
               </span>
-              {fiado ? (
-                <>
-                  <Chip size="sm" variant="soft" color="warning">
-                    <NotebookPen className="size-3.5" />
-                    <Chip.Label>Fiado</Chip.Label>
-                  </Chip>
-                  <p className="text-xs text-muted">Se paga a fin de mes en la oficina del comedor</p>
-                </>
-              ) : (
-                <EstadoPagoBadge estado={reservation.estado_pago} />
-              )}
+              <p className="inline-flex items-center gap-1.5 text-sm text-foreground">
+                {fiado && <NotebookPen className="size-3.5 text-warning" />}
+                {`${comoPago} · falta entregar`}
+              </p>
+              <p className="text-xs text-muted">
+                {fiado ? 'Se paga a fin de mes en la oficina del comedor' : 'Recógelo en el comedor a las 12 m'}
+              </p>
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-end gap-2">

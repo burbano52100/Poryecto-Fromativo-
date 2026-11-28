@@ -218,8 +218,31 @@ describe('Reserva de almuerzo del aprendiz', () => {
     renderTarjeta();
 
     expect(await screen.findByText('Almuerzo reservado')).toBeInTheDocument();
-    expect(screen.getByText('Pagado')).toBeInTheDocument();
+    expect(screen.getByText('Pagado · falta entregar')).toBeInTheDocument();
+    expect(screen.getByText('Recógelo en el comedor a las 12 m')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Solicitar almuerzo' })).not.toBeInTheDocument();
+  });
+
+  it('cuando le entregan el almuerzo la tarjeta pasa a Entregado (ADR 029)', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue(
+      respuesta(
+        menu({
+          mi_reserva: {
+            id: 'v',
+            estado_pago: 'pagado',
+            precio: 5000,
+            metodo_pago: 'qr',
+            entregado_en: '2026-11-02T17:05:00.000Z',
+          },
+          reservable: false,
+        })
+      )
+    );
+    renderTarjeta();
+
+    expect(await screen.findByText('Entregado')).toBeInTheDocument();
+    expect(screen.getByText(/Recibiste tu almuerzo a las 12:05/)).toBeInTheDocument();
+    expect(screen.queryByText(/falta entregar/)).not.toBeInTheDocument();
   });
 
   it('fuera de horario deshabilita el botón y explica el motivo', async () => {
@@ -273,7 +296,7 @@ describe('El instructor puede fiar el almuerzo (ADR 028)', () => {
     renderTarjeta({ role: 'instructor' }, true);
 
     expect(await screen.findByText('Almuerzo reservado')).toBeInTheDocument();
-    expect(screen.getByText('Fiado')).toBeInTheDocument();
+    expect(screen.getByText('Fiado · falta entregar')).toBeInTheDocument();
     expect(screen.getByText('Se paga a fin de mes en la oficina del comedor')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Pagar con QR/ })).not.toBeInTheDocument();
   });

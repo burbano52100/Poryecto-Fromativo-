@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../lib/api';
 import { EN_VIVO, queryKeys } from './queryKeys';
-import type { AprendicesDeGrupo, Grupo, InstructoresContadoHoy } from '../types/api';
+import type { AprendicesDeGrupo, EntregaRegistrada, Grupo, InstructoresContadoHoy, InstructoresHoy } from '../types/api';
 
 /** GET /api/grupos: fichas con aprendices registrados y reservas de hoy. */
 export const useGrupos = () =>
@@ -27,6 +27,30 @@ export const useInstructoresContadoHoy = () =>
     queryFn: async () => (await apiClient.get<InstructoresContadoHoy>('/grupos/instructores-contado')).data,
     ...EN_VIVO,
   });
+
+/** GET /api/grupos/instructores-hoy: todos los instructores que reservaron hoy, con su entrega (ADR 029). */
+export const useInstructoresHoy = () =>
+  useQuery({
+    queryKey: queryKeys.instructoresHoy,
+    queryFn: async () => (await apiClient.get<InstructoresHoy>('/grupos/instructores-hoy')).data,
+    ...EN_VIVO,
+  });
+
+/**
+ * POST /api/entregas: el encargado marca a mano que entregó el almuerzo (ADR 029). Cuando llegue
+ * el reconocimiento facial, ese módulo llamará al mismo endpoint con metodo 'facial'.
+ */
+export const useMarcarEntrega = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ ventaId }: { ventaId: string }) =>
+      (await apiClient.post<EntregaRegistrada>('/entregas', { venta_id: ventaId, metodo: 'manual' })).data,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.grupos });
+      queryClient.invalidateQueries({ queryKey: queryKeys.ventas });
+    },
+  });
+};
 
 /** PATCH /api/grupos/ventas/:ventaId/pago: Pagado / No pagado de un almuerzo que se paga en la ventanilla. */
 export const useMarcarPagoAprendiz = () => {

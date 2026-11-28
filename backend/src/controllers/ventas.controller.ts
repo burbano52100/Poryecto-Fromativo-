@@ -142,7 +142,7 @@ export const getVentasReport = async (req: AuthenticatedRequest, res: Response, 
                 u.nombre as cliente, u.cedula, u.rol::text as rol,
                 COALESCE(f.codigo_ficha, '') as ficha,
                 m.nombre as menu,
-                'reserva' as origen, 1 as personas
+                'reserva' as origen, 1 as personas, v.entregado_en
          FROM ventas v
          JOIN usuarios u ON v.usuario_id = u.id
          JOIN menus_dia m ON v.menu_id = m.id
@@ -155,7 +155,7 @@ export const getVentasReport = async (req: AuthenticatedRequest, res: Response, 
                 COALESCE(a.nombre_invitado, ''), '', a.tipo::text,
                 '',
                 'Almuerzo invitado',
-                'invitado', a.cantidad
+                'invitado', a.cantidad, NULL::timestamptz
          FROM almuerzos_invitados a, rango
          WHERE a.fecha_hora AT TIME ZONE 'America/Bogota' >= rango.inicio
          UNION ALL
@@ -163,7 +163,7 @@ export const getVentasReport = async (req: AuthenticatedRequest, res: Response, 
                 e.solicitante, '', 'especial',
                 COALESCE(e.numero_contrato, ''),
                 e.menu_descripcion,
-                'especial', e.cantidad_personas
+                'especial', e.cantidad_personas, NULL::timestamptz
          FROM almuerzos_especiales e, rango
          WHERE e.pagado AND e.fecha_hora_pago AT TIME ZONE 'America/Bogota' >= rango.inicio
        ) t
@@ -227,6 +227,8 @@ export const getVentasReport = async (req: AuthenticatedRequest, res: Response, 
         // 'especial': almuerzo especial pagado; `cliente` es la dependencia y `ficha` el número de contrato
         origen: v.origen,
         personas: v.personas,
+        // Solo las reservas: cuándo se entregó el almuerzo (ADR 029); null si falta entregar
+        entregado_en: v.entregado_en ? new Date(v.entregado_en).toISOString() : null,
       })),
     });
   } catch (error) {

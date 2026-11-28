@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Award, Download } from 'lucide-react';
+import { Award, Download, PackageCheck } from 'lucide-react';
 import { Card, Chip, Table } from '@heroui/react';
 import { Button } from '../atoms/Button';
 import { EstadoPagoBadge } from '../atoms/EstadoPagoBadge';
@@ -32,6 +32,10 @@ const esInvitado = (t: Transaccion) => t.origen === 'invitado';
 /** Almuerzo especial por contrato ya pagado (ADR 024): `cliente` es la dependencia y `ficha` el contrato. */
 const esEspecial = (t: Transaccion) => t.origen === 'especial';
 
+/** Reservas de hoy: "Entregado" o "Falta entregar" (ADR 029). Invitados y especiales no llevan entrega. */
+const textoEntrega = (t: Transaccion): string =>
+  t.origen !== 'reserva' ? '' : t.entregado_en ? `Entregado ${fechaHora(t.entregado_en)}` : 'Falta entregar';
+
 /** "Aprendiz" para una reserva; "Invitado · Corrientes" para un Almuerzo Invitado. */
 const rolDeTransaccion = (t: Transaccion): string =>
   esEspecial(t)
@@ -54,7 +58,7 @@ export const VentasSection = () => {
     if (!data) return;
     descargarCsv(
       `ventas-${data.period}-${data.desde}.csv`,
-      ['Fecha', 'Origen', 'Cliente', 'Cédula', 'Rol', 'Ficha', 'Menú', 'Personas', 'Estado de pago', 'Valor'],
+      ['Fecha', 'Origen', 'Cliente', 'Cédula', 'Rol', 'Ficha', 'Menú', 'Personas', 'Estado de pago', 'Entrega', 'Valor'],
       data.transacciones.map((t) => [
         fechaHora(t.fecha),
         ORIGEN[t.origen] ?? 'Reserva',
@@ -65,6 +69,7 @@ export const VentasSection = () => {
         t.menu,
         t.personas,
         t.estado_pago,
+        textoEntrega(t),
         t.precio,
       ])
     );
@@ -231,6 +236,12 @@ export const VentasSection = () => {
                               <Chip size="sm" variant="soft" color="warning">
                                 <Award className="size-3" />
                                 <Chip.Label>Beneficiario</Chip.Label>
+                              </Chip>
+                            )}
+                            {t.entregado_en && (
+                              <Chip size="sm" variant="soft" color="success">
+                                <PackageCheck className="size-3" />
+                                <Chip.Label>Entregado</Chip.Label>
                               </Chip>
                             )}
                           </div>

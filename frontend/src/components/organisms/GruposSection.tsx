@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Award, ChevronDown } from 'lucide-react';
+import { Award, ChevronDown, NotebookPen, PackageCheck } from 'lucide-react';
 import { Chip, Separator, ToggleButton } from '@heroui/react';
+import { Button } from '../atoms/Button';
 import { EstadoPagoBadge } from '../atoms/EstadoPagoBadge';
 import { FranjaCifras } from '../molecules/FranjaCifras';
 import { EmptyMessage } from '../molecules/EmptyMessage';
@@ -8,22 +9,72 @@ import { ErrorAlert } from '../molecules/ErrorAlert';
 import { ListSkeleton } from '../molecules/ListSkeleton';
 import { SearchInput } from '../molecules/SearchInput';
 import { SectionCard } from '../molecules/SectionCard';
-import { useAprendicesDeGrupo, useGrupos, useInstructoresContadoHoy, useMarcarPagoAprendiz } from '../../hooks/useGrupos';
+import {
+  useAprendicesDeGrupo,
+  useGrupos,
+  useInstructoresHoy,
+  useMarcarEntrega,
+  useMarcarPagoAprendiz,
+} from '../../hooks/useGrupos';
 import { pesos } from '../../lib/formato';
 import type { AprendizConReserva, Grupo } from '../../types/api';
 
-/** Almuerzos de hoy que se pagan en la ventanilla, con su control Pagado / No pagado. */
+const hora = (iso: string) =>
+  new Date(iso).toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: 'numeric', minute: '2-digit' });
+
+/** Se entrega lo pagado, lo gratis del beneficiario y lo fiado del instructor (ADR 029). */
+const puedeEntregarse = (p: AprendizConReserva) => p.estado_pago !== 'pendiente' || Boolean(p.fiado);
+
+/**
+ * Entrega del almuerzo a las 12 m (ADR 029). Mientras llega el reconocimiento facial, el
+ * encargado la marca a mano con el botón Entregar.
+ */
+const ControlEntrega = ({
+  persona,
+  entregando,
+  onEntregar,
+}: {
+  persona: AprendizConReserva;
+  entregando: boolean;
+  onEntregar: () => void;
+}) => {
+  if (persona.entregado_en) {
+    return (
+      <Chip size="sm" variant="soft" color="success">
+        <PackageCheck className="size-3.5" />
+        <Chip.Label>Entregado {hora(persona.entregado_en)}</Chip.Label>
+      </Chip>
+    );
+  }
+  if (!puedeEntregarse(persona)) {
+    return <span className="text-xs text-muted">Entrega al pagar</span>;
+  }
+  return (
+    <Button size="sm" variant="secondary" isPending={entregando} onPress={onEntregar} aria-label={`Entregar a ${persona.name}`}>
+      {!entregando && <PackageCheck />}
+      Entregar
+    </Button>
+  );
+};
+
+/** Almuerzos de hoy: su pago (Pagado / No pagado) y su entrega. */
 const PagosDeHoy = ({ personas }: { personas: AprendizConReserva[] }) => {
   const marcarPago = useMarcarPagoAprendiz();
+  const marcarEntrega = useMarcarEntrega();
 
   return (
     <div className="flex flex-col gap-2">
       {marcarPago.isError && (
         <ErrorAlert error={marcarPago.error} titulo="No se pudo cambiar el estado de pago" onCerrar={() => marcarPago.reset()} />
       )}
+      {marcarEntrega.isError && (
+        <ErrorAlert error={marcarEntrega.error} titulo="No se pudo marcar la entrega" onCerrar={() => marcarEntrega.reset()} />
+      )}
       <ul className="divide-y divide-separator rounded-xl bg-surface">
         {personas.map((aprendiz) => {
           const actualizando = marcarPago.isPending && marcarPago.variables?.ventaId === aprendiz.venta_id;
+          const entregando = marcarEntrega.isPending && marcarEntrega.variables?.ventaId === aprendiz.venta_id;
+          const entregado = Boolean(aprendiz.entregado_en);
           return (
             <li key={aprendiz.venta_id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
@@ -36,8 +87,14 @@ const PagosDeHoy = ({ personas }: { personas: AprendizConReserva[] }) => {
                 </p>
               </div>
 
+              <div className="flex flex-wrap items-center gap-3">
               {aprendiz.estado_pago === 'gratis' ? (
                 <EstadoPagoBadge estado="gratis" />
+              ) : aprendiz.fiado ? (
+                <Chip size="sm" variant="soft" color="warning">
+                  <NotebookPen className="size-3.5" />
+                  <Chip.Label>Fiado</Chip.Label>
+                </Chip>
               ) : (
                 <div role="group" aria-label={`Pago de ${aprendiz.name}`} className="flex gap-1 rounded-full bg-default p-0.5">
                   {[true, false].map((pagado) => {
@@ -47,7 +104,8 @@ const PagosDeHoy = ({ personas }: { personas: AprendizConReserva[] }) => {
                         key={String(pagado)}
                         size="sm"
                         isSelected={activo}
-                        isDisabled={actualizando || activo}
+                        // Lo entregado ya no vuelve a "No pagado"
+                        isDisabled={actualizando || activo || (entregado && !pagado)}
                         onChange={() => marcarPago.mutate({ ventaId: aprendiz.venta_id, pagado })}
                         className={
                           activo
@@ -63,6 +121,12 @@ const PagosDeHoy = ({ personas }: { personas: AprendizConReserva[] }) => {
                   })}
                 </div>
               )}
+              <ControlEntrega
+                persona={aprendiz}
+                entregando={entregando}
+                onEntregar={() => marcarEntrega.mutate({ ventaId: aprendiz.venta_id })}
+              />
+              </div>
             </li>
           );
         })}
@@ -85,21 +149,21 @@ const AprendicesDelGrupo = ({ grupo }: { grupo: Grupo }) => {
 };
 
 /**
- * Instructores que reservaron hoy para pagar en la ventanilla (ADR 026). Solo aparece si hay
+ * Instructores que reservaron hoy, con su pago y su entrega (ADR 029). Solo aparece si hay
  * alguno; los almuerzos fiados se cobran en Cartera de deudas.
  */
-const InstructoresDeContado = () => {
-  const { data } = useInstructoresContadoHoy();
+const InstructoresDeHoy = () => {
+  const { data } = useInstructoresHoy();
   if (!data?.instructores?.length) return null;
-  const sinPagar = data.instructores.filter((i) => i.estado_pago === 'pendiente').length;
+  const porEntregar = data.instructores.filter((i) => !i.entregado_en).length;
 
   return (
     <SectionCard
-      titulo="Instructores que pagan en la ventanilla"
-      descripcion="Reservaron hoy de contado. Los fiados se cobran en Cartera de deudas"
+      titulo="Instructores con almuerzo hoy"
+      descripcion="Los fiados se cobran en Cartera de deudas"
       acciones={
-        <Chip size="sm" variant="soft" color={sinPagar > 0 ? 'danger' : 'success'}>
-          {sinPagar > 0 ? `${sinPagar} sin pagar` : 'Todos pagaron'}
+        <Chip size="sm" variant="soft" color={porEntregar > 0 ? 'default' : 'success'}>
+          {porEntregar > 0 ? `${porEntregar} por entregar` : 'Todos recibieron'}
         </Chip>
       }
     >
@@ -138,6 +202,7 @@ export const GruposSection = () => {
   const totalAprendices = grupos.reduce((n, g) => n + g.studentsCount, 0);
   const reservasHoy = grupos.reduce((n, g) => n + g.reservasHoy, 0);
   const pendientesHoy = grupos.reduce((n, g) => n + g.pendientesHoy, 0);
+  const entregadosHoy = grupos.reduce((n, g) => n + (g.entregadosHoy ?? 0), 0);
 
   return (
     <div className="flex flex-col gap-6">
@@ -151,14 +216,19 @@ export const GruposSection = () => {
             valor: isPending ? undefined : reservasHoy,
             detalle: isPending ? undefined : pendientesHoy > 0 ? `${pendientesHoy} sin pagar` : 'Todas pagadas',
           },
+          {
+            etiqueta: 'Entregados hoy',
+            valor: isPending ? undefined : entregadosHoy,
+            detalle: isPending ? undefined : `${Math.max(reservasHoy - entregadosHoy, 0)} por entregar`,
+          },
         ]}
       />
 
-      <InstructoresDeContado />
+      <InstructoresDeHoy />
 
       <SectionCard
         titulo="Grupos y fichas"
-        descripcion="De la ficha que más reservó hoy a la que menos. Toca una para ver quién reservó y registrar su pago."
+        descripcion="De la ficha que más reservó hoy a la que menos. Toca una para ver quién reservó, su pago y su entrega."
         acciones={
           <SearchInput
             label="Buscar grupo"
@@ -219,6 +289,9 @@ export const GruposSection = () => {
                       </Chip>
                       <Chip size="sm" variant="soft" color={grupo.pendientesHoy > 0 ? 'danger' : 'default'}>
                         {grupo.pendientesHoy} sin pagar
+                      </Chip>
+                      <Chip size="sm" variant="soft" color={(grupo.entregadosHoy ?? 0) > 0 ? 'accent' : 'default'}>
+                        {grupo.entregadosHoy ?? 0} entregados
                       </Chip>
                       <ChevronDown className={`ml-1 size-4 text-muted transition-transform ${abierto ? 'rotate-180' : ''}`} />
                     </div>

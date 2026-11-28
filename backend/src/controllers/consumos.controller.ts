@@ -45,7 +45,7 @@ export const getUserConsumos = async (req: AuthenticatedRequest, res: Response, 
 
     const result = await query(
       `SELECT v.id, v.fecha_hora, v.precio_cobrado::float8 as precio_cobrado,
-              v.estado_pago, (v.metodo_pago = 'credito') as fiado, v.metodo_pago, v.vence_en,
+              v.estado_pago, (v.metodo_pago = 'credito') as fiado, v.metodo_pago, v.vence_en, v.entregado_en,
               (SELECT c.estado FROM comprobantes_pago c WHERE c.venta_id = v.id
                ORDER BY c.created_at DESC LIMIT 1) as comprobante_estado,
               m.id as menu_id, m.nombre as menu_nombre,
@@ -69,7 +69,7 @@ export const getUserConsumos = async (req: AuthenticatedRequest, res: Response, 
         menu_id: row.menu_id,
         menu_fecha: row.menu_fecha,
         // Se puede cancelar mientras el menú sea de hoy o futuro y no esté pagada
-        cancelable: Boolean(row.vigente) && estadoPago !== 'pagado',
+        cancelable: Boolean(row.vigente) && estadoPago !== 'pagado' && !row.entregado_en,
         // Calificación del almuerzo (ADR 022): solo el día del menú
         calificable: Boolean(row.es_hoy),
         calificacion: row.estrellas ? { estrellas: row.estrellas, comentario: row.comentario } : null,
@@ -90,6 +90,8 @@ export const getUserConsumos = async (req: AuthenticatedRequest, res: Response, 
         metodo_pago: row.metodo_pago,
         vence_en: row.vence_en && estadoPago === 'pendiente' ? new Date(row.vence_en).toISOString() : null,
         comprobante_estado: row.comprobante_estado ?? null,
+        // Entrega del almuerzo (ADR 029): null mientras falta entregar
+        entregado_en: row.entregado_en ? new Date(row.entregado_en).toISOString() : null,
         status: row.vigente ? ('RESERVED' as const) : ('CONSUMED' as const),
       };
     });
@@ -385,7 +387,7 @@ export const cancelarReserva = async (req: AuthenticatedRequest, res: Response, 
     const venta = await withTransaction(async (client) => {
       const ventaRes = await client.query(
         `SELECT v.id, v.usuario_id, v.menu_id, v.precio_cobrado::float8 AS precio, v.estado, v.estado_pago, v.metodo_pago,
-                TO_CHAR(v.fecha_hora AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD') AS fecha,
+                v.entregado_en, TO_CHAR(v.fecha_hora AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD') AS fecha,
                 EXISTS (SELECT 1 FROM comprobantes_pago c WHERE c.venta_id = v.id AND c.estado = 'en_revision') AS en_revision,
                 (m.fecha >= (NOW() AT TIME ZONE 'America/Bogota')::date) AS vigente, m.nombre AS menu, u.rol
          FROM ventas v
@@ -399,6 +401,7 @@ export const cancelarReserva = async (req: AuthenticatedRequest, res: Response, 
       if (!actual || actual.usuario_id !== req.user!.id) throw new AppError('Reserva no encontrada.', 404);
       if (actual.estado !== 'completada') throw new AppError('La reserva ya estaba cancelada.', 409);
       if (!actual.vigente) throw new AppError('No puedes cancelar el almuerzo de un día que ya pasó.', 409);
+      if (actual.entregado_en) throw new AppError('Ya recibiste este almuerzo: no se puede cancelar.', 409);
       if (actual.estado_pago === 'pagado') {
         throw new AppError('Esta reserva ya fue pagada: pide al encargado del comedor que la anule.', 409);
       }

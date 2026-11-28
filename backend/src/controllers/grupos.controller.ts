@@ -27,14 +27,16 @@ export const getGrupos = async (_req: AuthenticatedRequest, res: Response, next:
               hoy.reservas as "reservasHoy",
               hoy.pendientes as "pendientesHoy",
               hoy.pagados as "pagadosHoy",
-              hoy.gratis as "gratisHoy"
+              hoy.gratis as "gratisHoy",
+              hoy.entregados as "entregadosHoy"
        FROM fichas f
        LEFT JOIN usuarios i ON f.instructor_id = i.id
        LEFT JOIN LATERAL (
          SELECT COUNT(*)::int as reservas,
                 COUNT(*) FILTER (WHERE v.estado_pago = 'pendiente')::int as pendientes,
                 COUNT(*) FILTER (WHERE v.estado_pago = 'pagado')::int as pagados,
-                COUNT(*) FILTER (WHERE v.estado_pago = 'gratis')::int as gratis
+                COUNT(*) FILTER (WHERE v.estado_pago = 'gratis')::int as gratis,
+                COUNT(*) FILTER (WHERE v.entregado_en IS NOT NULL)::int as entregados
          FROM ventas v
          JOIN usuarios a ON a.id = v.usuario_id
          WHERE a.ficha_id = f.id AND a.rol = 'aprendiz' AND v.estado = 'completada' AND ${VENTA_DE_HOY}
@@ -97,6 +99,8 @@ export const getAprendicesDeGrupo = async (req: AuthenticatedRequest, res: Respo
               v.precio_cobrado::float8 as precio,
               v.estado_pago,
               UPPER(v.estado_pago::text) as payment_status,
+              (v.metodo_pago = 'credito') as fiado,
+              v.entregado_en,
               v.fecha_hora
        FROM usuarios u
        INNER JOIN ventas v ON v.usuario_id = u.id
@@ -152,11 +156,49 @@ export const getInstructoresContadoHoy = async (_req: AuthenticatedRequest, res:
               v.precio_cobrado::float8 as precio,
               v.estado_pago,
               UPPER(v.estado_pago::text) as payment_status,
+              (v.metodo_pago = 'credito') as fiado,
+              v.entregado_en,
               v.fecha_hora
        FROM ventas v
        JOIN usuarios u ON u.id = v.usuario_id
        WHERE u.rol = 'instructor'
          AND v.metodo_pago = 'efectivo'
+         AND v.estado = 'completada'
+         AND ${VENTA_DE_HOY}
+       ORDER BY u.nombre ASC;`
+    );
+    const cerrada = await query(
+      "SELECT 1 FROM cierres_caja WHERE estado = 'cerrado' AND fecha = (NOW() AT TIME ZONE 'America/Bogota')::date;"
+    );
+    return res.json({ instructores: result.rows, caja_cerrada: Boolean(cerrada.rowCount) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/grupos/instructores-hoy
+ * Todos los instructores que reservaron hoy (QR, fiado o de contado), con su pago y su entrega
+ * (ADR 029). Acceso: encargado
+ */
+export const getInstructoresHoy = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    const result = await query(
+      `SELECT u.id,
+              u.nombre as name,
+              u.cedula as document,
+              u.email,
+              false as es_beneficiario,
+              v.id as venta_id,
+              v.precio_cobrado::float8 as precio,
+              v.estado_pago,
+              UPPER(v.estado_pago::text) as payment_status,
+              (v.metodo_pago = 'credito') as fiado,
+              v.entregado_en,
+              v.fecha_hora
+       FROM ventas v
+       JOIN usuarios u ON u.id = v.usuario_id
+       WHERE u.rol = 'instructor'
          AND v.estado = 'completada'
          AND ${VENTA_DE_HOY}
        ORDER BY u.nombre ASC;`
@@ -180,7 +222,7 @@ export const marcarPagoVenta = async (req: AuthenticatedRequest, res: Response, 
     const { pagado } = parsed.data;
 
     const ventaRes = await query(
-      `SELECT v.id, v.precio_cobrado::float8 as precio_cobrado, v.estado_pago, v.estado, v.metodo_pago, u.rol,
+      `SELECT v.id, v.precio_cobrado::float8 as precio_cobrado, v.estado_pago, v.estado, v.metodo_pago, v.entregado_en, u.rol,
               TO_CHAR(v.fecha_hora AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD') as fecha
        FROM ventas v
        JOIN usuarios u ON u.id = v.usuario_id
@@ -213,6 +255,11 @@ export const marcarPagoVenta = async (req: AuthenticatedRequest, res: Response, 
       return res.status(400).json({
         message: 'Las reservas de cortesía/beneficiarios no permiten alternar el estado de pago.',
       });
+    }
+
+    // Un almuerzo ya entregado no vuelve a quedar sin pagar (ADR 029)
+    if (!pagado && venta.entregado_en) {
+      return res.status(409).json({ message: 'Este almuerzo ya se entregó: no se puede volver a pendiente.' });
     }
 
     const nuevoEstado = pagado ? 'pagado' : 'pendiente';

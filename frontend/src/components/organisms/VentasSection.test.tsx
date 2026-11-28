@@ -53,6 +53,7 @@ const REPORTE: ReporteVentas = {
       beneficiario: false,
       origen: 'reserva',
       personas: 1,
+      entregado_en: '2026-11-16T17:05:00.000Z',
     },
   ],
 };
@@ -91,6 +92,9 @@ describe('Ventas del Encargado con Almuerzos invitados', () => {
     const filaReserva = screen.getByText('Ana Aprendiz').closest('tr')!;
     expect(filaReserva).toHaveTextContent('C.C. 1005678901');
     expect(filaReserva).toHaveTextContent('Aprendiz');
+    // La reserva ya se entregó (ADR 029); el invitado no lleva entrega
+    expect(filaReserva).toHaveTextContent('Entregado');
+    expect(filaInvitado).not.toHaveTextContent('Entregado');
   });
 
   it('un almuerzo especial pagado se suma a lo cobrado y muestra la dependencia y el contrato', async () => {

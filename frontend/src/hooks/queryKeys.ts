@@ -20,6 +20,7 @@ export const queryKeys = {
   grupos: ['grupos'] as const,
   aprendicesDeGrupo: (grupoId: string) => ['grupos', grupoId, 'aprendices'] as const,
   instructoresContado: ['grupos', 'instructores-contado'] as const,
+  instructoresHoy: ['grupos', 'instructores-hoy'] as const,
   sugerencias: ['sugerencias'] as const,
   estudiantes: ['beneficiarios', 'estudiantes'] as const,
   inventario: ['inventario'] as const,
