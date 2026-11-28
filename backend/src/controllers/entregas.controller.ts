@@ -1,7 +1,10 @@
 import { Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { AuthenticatedRequest } from '../middleware/auth.middleware.js';
-import { deshacerEntrega, marcarEntrega, METODOS_ENTREGA } from '../services/entregas.service.js';
+import { deshacerEntrega, listarSinRecoger, marcarEntrega, METODOS_ENTREGA } from '../services/entregas.service.js';
+import { pool } from '../db/index.js';
+import { fechaBogota } from '../utils/horario.js';
+import { fechaSchema } from '../utils/rango.js';
 import { parseId } from '../utils/validacion.js';
 
 const entregaSchema = z
@@ -52,6 +55,25 @@ export const anularEntrega = async (req: AuthenticatedRequest, res: Response, ne
     const ventaId = parseId(req.params.ventaId, 'El identificador de la reserva no es válido.');
     const resultado = await deshacerEntrega({ ventaId, usuario: req.user });
     return res.json({ ...resultado, message: `Se deshizo la entrega a ${resultado.nombre}.` });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/entregas/sin-recoger?fecha= — quienes pagaron, fiaron o tenían almuerzo gratis y no lo
+ * recogieron ese día (hoy por defecto), con el total (ADR 030). Acceso: encargado
+ */
+export const getSinRecoger = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    const { fecha = fechaBogota() } = z.object({ fecha: fechaSchema('La fecha').optional() }).parse(req.query);
+    const personas = await listarSinRecoger(fecha, pool);
+    return res.json({
+      fecha,
+      cantidad: personas.length,
+      valor: personas.reduce((s, p) => s + Number(p.precio), 0),
+      personas,
+    });
   } catch (error) {
     next(error);
   }

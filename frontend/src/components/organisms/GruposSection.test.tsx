@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { GruposSection } from './GruposSection';
@@ -68,6 +68,52 @@ describe('Grupos del Encargado: instructores de hoy', () => {
 
     expect(await screen.findByRole('button', { name: /Ficha 2847251/ })).toBeInTheDocument();
     expect(screen.queryByText('Instructores con almuerzo hoy')).not.toBeInTheDocument();
+  });
+});
+
+describe('Almuerzos sin recoger (ADR 030)', () => {
+  const SIN_RECOGER = {
+    fecha: '2026-11-02',
+    cantidad: 1,
+    valor: 5000,
+    personas: [
+      {
+        venta_id: 'venta-luis', usuario_id: 'u-luis', nombre: 'Luis No Vino', cedula: '3001', rol: 'aprendiz',
+        ficha: '2847251', precio: 5000, estado_pago: 'pagado', fiado: false,
+      },
+    ],
+  };
+  const mockGet = () =>
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) =>
+      respuesta(url === '/entregas/sin-recoger' ? SIN_RECOGER : url === '/grupos' ? [GRUPO] : { instructores: [], caja_cerrada: false })
+    );
+  // 12:30 p. m. y 10:00 a. m. en Colombia (UTC-5)
+  const fijarHora = (iso: string) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(iso));
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it('desde las 12 m lista a quien pagó y no ha recogido, y se le entrega desde ahí', async () => {
+    fijarHora('2026-11-02T17:30:00Z');
+    mockGet();
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue(respuesta({ venta_id: 'venta-luis' }));
+    renderConProveedores(<GruposSection />);
+
+    expect(await screen.findByText('Aún no recogen su almuerzo')).toBeInTheDocument();
+    expect(screen.getByText('1 sin recoger · $5.000')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Entregar a Luis No Vino' }));
+    expect(post).toHaveBeenCalledWith('/entregas', { venta_id: 'venta-luis', metodo: 'manual' });
+  });
+
+  it('antes de las 12 m no aparece ni se consulta', async () => {
+    fijarHora('2026-11-02T15:00:00Z');
+    const get = mockGet();
+    renderConProveedores(<GruposSection />);
+
+    expect(await screen.findByRole('button', { name: /Ficha 2847251/ })).toBeInTheDocument();
+    expect(screen.queryByText('Aún no recogen su almuerzo')).not.toBeInTheDocument();
+    expect(get).not.toHaveBeenCalledWith('/entregas/sin-recoger');
   });
 });
 

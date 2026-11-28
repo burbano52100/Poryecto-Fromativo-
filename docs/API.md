@@ -521,3 +521,8 @@ Solo `encargado`.
 - **Errores**: `400` id inválido; `404` si no existe; `409` si no estaba entregada o es de otro día.
 
 - `GET /api/consumos`, `GET /api/menus/activo` (`mi_reserva`) y `GET /api/ventas` (`transacciones`) traen `entregado_en`.
+
+### `GET /api/entregas/sin-recoger?fecha=`
+- Solo `encargado`. `fecha` = `YYYY-MM-DD` (hoy por defecto). Quienes pagaron, fiaron o tenían almuerzo gratis ese día y no lo recogieron (ADR 030).
+- **Respuesta 200**: `{ fecha, cantidad, valor, personas: [{ venta_id, usuario_id, nombre, cedula, rol, ficha, precio, estado_pago, fiado }] }`
+- El resumen del cierre de caja (`GET /api/cierres-caja/resumen`) trae lo mismo resumido en `sin_recoger: { almuerzos, valor }`.

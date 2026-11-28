@@ -21,6 +21,8 @@ export const queryKeys = {
   aprendicesDeGrupo: (grupoId: string) => ['grupos', grupoId, 'aprendices'] as const,
   instructoresContado: ['grupos', 'instructores-contado'] as const,
   instructoresHoy: ['grupos', 'instructores-hoy'] as const,
+  // Bajo ['grupos'] para que marcar o deshacer una entrega también lo refresque
+  sinRecoger: ['grupos', 'sin-recoger'] as const,
   sugerencias: ['sugerencias'] as const,
   estudiantes: ['beneficiarios', 'estudiantes'] as const,
   inventario: ['inventario'] as const,

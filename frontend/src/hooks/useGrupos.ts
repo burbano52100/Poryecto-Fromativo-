@@ -1,7 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../lib/api';
 import { EN_VIVO, queryKeys } from './queryKeys';
-import type { AprendicesDeGrupo, EntregaRegistrada, Grupo, InstructoresContadoHoy, InstructoresHoy } from '../types/api';
+import type {
+  AprendicesDeGrupo,
+  EntregaRegistrada,
+  Grupo,
+  InstructoresContadoHoy,
+  InstructoresHoy,
+  SinRecoger,
+} from '../types/api';
 
 /** GET /api/grupos: fichas con aprendices registrados y reservas de hoy. */
 export const useGrupos = () =>
@@ -51,6 +58,15 @@ export const useMarcarEntrega = () => {
     },
   });
 };
+
+/** GET /api/entregas/sin-recoger: quienes pagaron hoy y no han recogido el almuerzo (ADR 030). */
+export const useSinRecoger = (enabled: boolean) =>
+  useQuery({
+    queryKey: queryKeys.sinRecoger,
+    queryFn: async () => (await apiClient.get<SinRecoger>('/entregas/sin-recoger')).data,
+    enabled,
+    ...EN_VIVO,
+  });
 
 /** DELETE /api/entregas/:ventaId: deshace una entrega marcada por error, el mismo día (ADR 029). */
 export const useDeshacerEntrega = () => {

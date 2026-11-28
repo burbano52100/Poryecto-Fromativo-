@@ -485,6 +485,24 @@ export interface InstructoresContadoHoy {
 /** GET /api/grupos/instructores-hoy: todos los instructores que reservaron hoy (ADR 029). */
 export type InstructoresHoy = InstructoresContadoHoy;
 
+/** GET /api/entregas/sin-recoger (ADR 030): pagaron, fiaron o tenían almuerzo gratis y no lo recogieron. */
+export interface SinRecoger {
+  fecha: string;
+  cantidad: number;
+  valor: number;
+  personas: {
+    venta_id: string;
+    usuario_id: string;
+    nombre: string;
+    cedula: string;
+    rol: 'aprendiz' | 'instructor';
+    ficha: string | null;
+    precio: number;
+    estado_pago: EstadoPago;
+    fiado: boolean;
+  }[];
+}
+
 /** POST /api/entregas (ADR 029). */
 export interface EntregaRegistrada {
   venta_id: string;

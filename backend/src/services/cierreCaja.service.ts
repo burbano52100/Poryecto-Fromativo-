@@ -3,6 +3,7 @@ import { pool } from '../db/index.js';
 import { AppError } from '../middleware/error.middleware.js';
 import { fechaLegible } from '../utils/horario.js';
 import { entreDiasBogota } from '../utils/rango.js';
+import { SE_DEBIA_ENTREGAR } from './entregas.service.js';
 
 type Queryable = Pick<pg.PoolClient, 'query'>;
 
@@ -63,6 +64,8 @@ export interface ResumenDia {
     qr_pendientes: number;
   };
   ingresos_esperados: number;
+  /** Pagados, fiados o gratis del menú del día que nadie recogió (ADR 030): comida que sobró. */
+  sin_recoger: { almuerzos: number; valor: number };
 }
 
 /**
@@ -112,6 +115,12 @@ export async function resumenDia(fecha: string, db: Queryable = pool): Promise<R
      GROUP BY a.tipo;`,
     [fecha]
   );
+  const sinRecoger = await db.query(
+    `SELECT COUNT(*)::int AS almuerzos, COALESCE(SUM(v.precio_cobrado), 0)::float8 AS valor
+     FROM ventas v JOIN menus_dia m ON m.id = v.menu_id
+     WHERE v.estado = 'completada' AND v.entregado_en IS NULL AND ${SE_DEBIA_ENTREGAR} AND m.fecha = $1::date;`,
+    [fecha]
+  );
   const porTipo = (tipo: string) => invitados.rows.find((r) => r.tipo === tipo) ?? { personas: 0, total: 0 };
   const f = res.rows[0];
   const totalInvitados = invitados.rows.reduce((s, r) => s + Number(r.total), 0);
@@ -143,5 +152,6 @@ export async function resumenDia(fecha: string, db: Queryable = pool): Promise<R
     almuerzos,
     ingresos,
     ingresos_esperados: ingresos.aprendices + ingresos.invitados + ingresos.pagos_deuda + ingresos.instructores_contado,
+    sin_recoger: sinRecoger.rows[0],
   };
 }

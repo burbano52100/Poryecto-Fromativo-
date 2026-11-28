@@ -242,3 +242,43 @@ describe('Entrega en Grupos y Ventas', () => {
     assert.strictEqual(venta.rows[0].estado, 'completada');
   });
 });
+
+describe('Almuerzos pagados sin recoger (ADR 030)', () => {
+  const sinRecoger = (consulta = '', token = encargado.token) =>
+    request(app).get(`/api/entregas/sin-recoger${consulta}`).set('Authorization', `Bearer ${token}`);
+
+  it('lista lo pagado, gratis o fiado que no se ha recogido, sin lo pendiente con QR', async () => {
+    await entregar({ venta_id: ventaPagada });
+    const res = await sinRecoger();
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    assert.deepStrictEqual(
+      res.body.personas.map((p: { venta_id: string }) => p.venta_id).sort(),
+      [ventaGratis, ventaFiada].sort(),
+      'Laura ya recibió y Sofía no ha pagado'
+    );
+    assert.strictEqual(res.body.cantidad, 2);
+    assert.strictEqual(res.body.valor, 5000, 'el gratis vale $0 y el fiado $5.000');
+    const fiado = res.body.personas.find((p: { venta_id: string }) => p.venta_id === ventaFiada);
+    assert.strictEqual(fiado.fiado, true);
+    assert.strictEqual(fiado.ficha, '2900001');
+  });
+
+  it('consulta otro día y valida la fecha y el rol', async () => {
+    const menuAyer = await crearMenu('Menú de ayer', { diasAtras: 1, estado: 'completado' });
+    const otro = await crearUsuario('Tomás No Vino', '8500000008', 'aprendiz', { fichaId });
+    const ventaAyer = await insertarVenta(otro, menuAyer, 'pagado');
+    const ayer = (await pool.query("SELECT TO_CHAR(fecha, 'YYYY-MM-DD') AS f FROM menus_dia WHERE id = $1;", [menuAyer])).rows[0].f;
+
+    const res = await sinRecoger(`?fecha=${ayer}`);
+    assert.deepStrictEqual(res.body.personas.map((p: { venta_id: string }) => p.venta_id), [ventaAyer]);
+    assert.strictEqual((await sinRecoger('?fecha=ayer')).status, 400);
+    assert.strictEqual((await sinRecoger('', pagado.token)).status, 403);
+  });
+
+  it('el resumen del cierre de caja dice cuántos almuerzos sobraron', async () => {
+    await entregar({ venta_id: ventaGratis });
+    const res = await request(app).get('/api/cierres-caja/resumen').set('Authorization', `Bearer ${encargado.token}`);
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.body.sin_recoger, { almuerzos: 2, valor: 10000 });
+  });
+});

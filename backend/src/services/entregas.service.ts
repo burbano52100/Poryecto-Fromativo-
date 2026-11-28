@@ -149,3 +149,38 @@ export const deshacerEntrega = async (opciones: {
     );
     return { venta_id: opciones.ventaId, nombre: venta.nombre };
   });
+
+/** Condición SQL: la reserva ya se pagó, es gratis o es fiada, y por eso se debía entregar. */
+export const SE_DEBIA_ENTREGAR = "(v.estado_pago IN ('pagado', 'gratis') OR v.metodo_pago = 'credito')";
+
+export interface SinRecoger {
+  venta_id: string;
+  usuario_id: string;
+  nombre: string;
+  cedula: string;
+  rol: 'aprendiz' | 'instructor';
+  ficha: string | null;
+  precio: number;
+  estado_pago: 'pendiente' | 'pagado' | 'gratis';
+  fiado: boolean;
+}
+
+/**
+ * Personas que pagaron (o fiaron, o tenían almuerzo gratis) el menú de un día y no lo recogieron
+ * (ADR 030). Sirve para saber cuánta comida sobró y quién no vino.
+ */
+export async function listarSinRecoger(fecha: string, db: Pick<pg.PoolClient, 'query'>): Promise<SinRecoger[]> {
+  const res = await db.query(
+    `SELECT v.id AS venta_id, u.id AS usuario_id, u.nombre, u.cedula, u.rol, f.codigo_ficha AS ficha,
+            v.precio_cobrado::float8 AS precio, v.estado_pago, (v.metodo_pago = 'credito') AS fiado
+     FROM ventas v
+     JOIN menus_dia m ON m.id = v.menu_id
+     JOIN usuarios u ON u.id = v.usuario_id
+     LEFT JOIN fichas f ON f.id = u.ficha_id
+     WHERE v.estado = 'completada' AND v.entregado_en IS NULL AND ${SE_DEBIA_ENTREGAR}
+       AND m.fecha = $1::date
+     ORDER BY u.nombre ASC;`,
+    [fecha]
+  );
+  return res.rows;
+}

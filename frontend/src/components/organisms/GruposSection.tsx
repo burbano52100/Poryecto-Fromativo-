@@ -16,6 +16,7 @@ import {
   useInstructoresHoy,
   useMarcarEntrega,
   useMarcarPagoAprendiz,
+  useSinRecoger,
 } from '../../hooks/useGrupos';
 import { pesos } from '../../lib/formato';
 import type { AprendizConReserva, Grupo } from '../../types/api';
@@ -197,6 +198,63 @@ const InstructoresDeHoy = () => {
   );
 };
 
+/** Hora de Colombia (0 a 23), para saber si ya empezó la entrega de las 12 m. */
+const horaBogota = () =>
+  Number(new Date().toLocaleString('en-US', { timeZone: 'America/Bogota', hour: 'numeric', hourCycle: 'h23' }));
+
+/**
+ * Desde las 12 m: quienes pagaron, fiaron o tenían almuerzo gratis y aún no lo recogen (ADR 030).
+ * Al final del día dice cuánta comida sobró y quién no vino.
+ */
+const AunNoRecogen = () => {
+  const desdeMediodia = horaBogota() >= 12;
+  const { data } = useSinRecoger(desdeMediodia);
+  const marcarEntrega = useMarcarEntrega();
+  if (!desdeMediodia || !data?.personas?.length) return null;
+
+  return (
+    <SectionCard
+      titulo="Aún no recogen su almuerzo"
+      descripcion="Pagaron, fiaron o tenían almuerzo gratis y todavía no lo reciben"
+      acciones={
+        <Chip size="sm" variant="soft" color="warning">
+          {data.cantidad} sin recoger · {pesos(data.valor)}
+        </Chip>
+      }
+    >
+      {marcarEntrega.isError && (
+        <ErrorAlert error={marcarEntrega.error} titulo="No se pudo marcar la entrega" onCerrar={() => marcarEntrega.reset()} />
+      )}
+      <ul className="divide-y divide-separator rounded-xl bg-surface" aria-label="Personas que no han recogido">
+        {data.personas.map((p) => {
+          const entregando = marcarEntrega.isPending && marcarEntrega.variables?.ventaId === p.venta_id;
+          return (
+            <li key={p.venta_id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">{p.nombre}</p>
+                <p className="text-xs text-muted">
+                  C.C. {p.cedula} · {p.rol === 'instructor' ? 'Instructor' : `Ficha ${p.ficha ?? 'sin asignar'}`} ·{' '}
+                  {p.fiado ? 'Fiado' : p.estado_pago === 'gratis' ? 'Gratis' : 'Pagado'}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                isPending={entregando}
+                onPress={() => marcarEntrega.mutate({ ventaId: p.venta_id })}
+                aria-label={`Entregar a ${p.nombre}`}
+              >
+                {!entregando && <PackageCheck />}
+                Entregar
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+    </SectionCard>
+  );
+};
+
 /** De la ficha que más reservó hoy a la que menos; a igual número, primero la que más debe. */
 const ordenarPorReservas = (grupos: Grupo[]): Grupo[] =>
   [...grupos].sort(
@@ -248,6 +306,8 @@ export const GruposSection = () => {
           },
         ]}
       />
+
+      <AunNoRecogen />
 
       <InstructoresDeHoy />
 

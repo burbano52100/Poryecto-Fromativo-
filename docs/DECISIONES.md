@@ -224,3 +224,14 @@ Este documento recopila las decisiones técnicas clave tomadas durante el desarr
   - Un almuerzo entregado no se puede cancelar ni volver a "No pagado".
   - Si el encargado marca una entrega por error, la deshace en Grupos con el botón junto al chip "Entregado" (`DELETE /api/entregas/:ventaId`). Solo el mismo día del menú; queda en la auditoría como `revertir`.
 - **Consecuencias**: Cuando llegue el reconocimiento facial habrá que decidir si el módulo usa la sesión del encargado de turno o una credencial propia; hoy el endpoint solo acepta al encargado.
+
+## ADR 030: Almuerzos pagados que nadie recogió
+- **Fecha**: 2026-11-28
+- **Estado**: Aceptada (amplía el ADR 029)
+- **Contexto**: Con la entrega registrada (ADR 029) se puede saber quién pagó y no vino por su almuerzo. El comedor quiere saber cuánta comida sobró y a quién le faltó recoger.
+- **Decisión**:
+  - "Sin recoger" es una reserva no anulada del menú de ese día, pagada, gratis o fiada, y sin `entregado_en`. Lo que falta pagar con el QR no cuenta: esa porción se libera sola al vencer.
+  - `GET /api/entregas/sin-recoger?fecha=` (encargado, hoy por defecto) da la lista (nombre, cédula, rol, ficha, valor, si es fiado o gratis), cuántos son y su valor.
+  - El resumen del cierre de caja (`GET /api/cierres-caja/resumen`) trae `sin_recoger: { almuerzos, valor }`. No cambia lo esperado en caja: esos almuerzos ya se pagaron o se fiaron.
+  - En Grupos, desde las 12 m, la tarjeta "Aún no recogen su almuerzo" lista a esas personas con el botón Entregar. Antes de las 12 m no aparece, porque todavía nadie ha recogido.
+- **Consecuencias**: el número se guarda solo en el resumen calculado, no en la fila del cierre; si después se marca o se deshace una entrega de ese día, el resumen cambia. El sitio web aún no tiene una pantalla de cierre de caja, así que el dato del cierre por ahora solo se ve por la API.
