@@ -38,7 +38,7 @@ describe('Cierre de caja diario', () => {
   let invitadoId: string;
   let ventaAprendiz: string;
 
-  it('el resumen del día cuenta almuerzos por tipo y deja el pago con QR fuera de la caja', async () => {
+  it('el resumen del día cuenta almuerzos por tipo y espera en la cuenta solo el QR confirmado', async () => {
     ventaAprendiz = (await request(app).post('/api/consumos/reservar').set(auth(aprendiz)).send({})).body.id;
     assert.ok(ventaAprendiz);
     assert.strictEqual((await request(app).post('/api/consumos/reservar').set(auth(instructor)).send({})).status, 201);
@@ -50,7 +50,7 @@ describe('Cierre de caja diario', () => {
     assert.strictEqual(res.body.almuerzos.aprendices, 1);
     assert.strictEqual(res.body.almuerzos.instructores, 1);
     assert.strictEqual(res.body.almuerzos.invitados_corrientes, 2);
-    // Las dos reservas se pagan con el código QR (ADR 027): ese dinero va a la cuenta, no a la caja
+    // Las dos reservas esperan su comprobante del QR: todavía no cuentan en lo esperado (ADR 031)
     assert.strictEqual(res.body.ingresos.qr_pendientes, 10000);
     assert.strictEqual(res.body.ingresos.qr_pagados, 0);
     assert.strictEqual(res.body.ingresos_esperados, 22000);
@@ -120,7 +120,8 @@ describe('Cierre de caja diario', () => {
     );
     const resumen = await request(app).get('/api/cierres-caja/resumen').set(auth(encargado));
     assert.strictEqual(resumen.body.ingresos.qr_pagados, 5000, 'el pago confirmado a mano sigue siendo por QR');
-    const cerrar = await request(app).post('/api/cierres-caja').set(auth(encargado)).send({ ingresos_recibidos: 22000 });
+    assert.strictEqual(resumen.body.ingresos_esperados, 27000, 'el QR confirmado se espera en la cuenta (ADR 031)');
+    const cerrar = await request(app).post('/api/cierres-caja').set(auth(encargado)).send({ ingresos_recibidos: 27000 });
     assert.strictEqual(cerrar.status, 201);
     assert.strictEqual(cerrar.body.cierre.diferencia, 0);
     const auditoria = await pool.query("SELECT accion FROM auditoria WHERE entidad = 'cierre_caja' ORDER BY fecha_hora;");

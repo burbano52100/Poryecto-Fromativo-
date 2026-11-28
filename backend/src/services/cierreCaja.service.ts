@@ -69,10 +69,10 @@ export interface ResumenDia {
 }
 
 /**
- * Resumen de la caja de un día (hora de Colombia). Esperado en caja = reservas de aprendices en
- * efectivo (pagadas o no: el aprendiz paga al recoger) + almuerzos de instructores de contado
- * (ADR 026) + almuerzos invitados + abonos de deuda del día. Lo fiado no entra, ni lo pagado con
- * el código QR (ADR 027), que llega a la cuenta de Bancolombia y se informa aparte.
+ * Resumen de la caja de un día (hora de Colombia). Todo se paga con el código QR (ADR 031), así
+ * que lo esperado es lo que debe llegar ese día a la cuenta de Bancolombia: reservas pagadas con
+ * QR + almuerzos invitados + abonos de deuda. Las reservas en efectivo o de contado de antes del
+ * QR (ADR 026) se suman si las hay. Lo fiado no entra, ni el QR sin confirmar.
  */
 export async function resumenDia(fecha: string, db: Queryable = pool): Promise<ResumenDia> {
   const res = await db.query(
@@ -151,7 +151,8 @@ export async function resumenDia(fecha: string, db: Queryable = pool): Promise<R
     fecha,
     almuerzos,
     ingresos,
-    ingresos_esperados: ingresos.aprendices + ingresos.invitados + ingresos.pagos_deuda + ingresos.instructores_contado,
+    ingresos_esperados:
+      ingresos.qr_pagados + ingresos.invitados + ingresos.pagos_deuda + ingresos.aprendices + ingresos.instructores_contado,
     sin_recoger: sinRecoger.rows[0],
   };
 }

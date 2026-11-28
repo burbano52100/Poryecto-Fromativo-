@@ -148,7 +148,11 @@ describe('Alta, cupo y lista de espera', () => {
     assert.strictEqual(usuario.rows[0].es_beneficiario, false);
     const alerta = await pool.query("SELECT 1 FROM alertas WHERE tipo = 'beneficio_finalizado';");
     assert.strictEqual(alerta.rowCount, 1);
-    const auditoria = await pool.query("SELECT rol FROM auditoria WHERE entidad = 'beneficio' AND accion = 'finalizar';");
+    // Solo la de este beneficio: la prueba anterior también finaliza uno (el encargado, por inasistencias)
+    const auditoria = await pool.query(
+      "SELECT rol FROM auditoria WHERE entidad = 'beneficio' AND accion = 'finalizar' AND entidad_id = $1;",
+      [res.body.beneficio.id]
+    );
     assert.strictEqual(auditoria.rows[0].rol, 'sistema');
   });
 

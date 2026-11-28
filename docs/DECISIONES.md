@@ -235,3 +235,13 @@ Este documento recopila las decisiones técnicas clave tomadas durante el desarr
   - El resumen del cierre de caja (`GET /api/cierres-caja/resumen`) trae `sin_recoger: { almuerzos, valor }`. No cambia lo esperado en caja: esos almuerzos ya se pagaron o se fiaron.
   - En Grupos, desde las 12 m, la tarjeta "Aún no recogen su almuerzo" lista a esas personas con el botón Entregar. Antes de las 12 m no aparece, porque todavía nadie ha recogido.
 - **Consecuencias**: el número se guarda solo en el resumen calculado, no en la fila del cierre; si después se marca o se deshace una entrega de ese día, el resumen cambia. El encargado lo ve en la sección "Cierre de caja" del sitio web, junto al efectivo esperado, lo contado y la diferencia; ahí también cierra y reabre la caja (con motivo) y ve los cierres de los últimos 30 días.
+
+## ADR 031: El cierre de caja compara con la cuenta del QR
+- **Fecha**: 2026-11-28
+- **Estado**: Aceptada (cambia lo esperado del ADR 021)
+- **Contexto**: Todo se paga con el código QR de Bancolombia (ADR 027): ya no hay efectivo que contar. El cierre esperaba efectivo de aprendices, instructores de contado, invitados y abonos de deuda, y dejaba el QR aparte.
+- **Decisión**:
+  - `ingresos_esperados` es lo que debe llegar ese día a la cuenta: reservas pagadas con QR (comprobantes aceptados) + almuerzos invitados + abonos a la Cartera de deudas. Si ese día hubo reservas en efectivo o de contado de antes del QR (ADR 026), también se suman.
+  - `ingresos_recibidos` es lo que el encargado ve en los movimientos de Bancolombia de ese día. La API no cambia de forma; solo de significado.
+  - La pantalla "Cierre de caja" dice "Recibido en la cuenta" en lugar de "Efectivo contado", separa lo que debe llegar a la cuenta de lo que no (QR sin confirmar, fiado, pagados sin recoger) y avisa si hay pagos con QR sin confirmar antes de cerrar.
+- **Consecuencias**: los cierres guardados antes de este cambio conservan sus valores, calculados sin el QR. Un comprobante aprobado después del cierre exige reabrir la caja de ese día para que cuente. Se supone que invitados y abonos de deuda también se pagan con el QR; si alguno se cobrara en efectivo, la diferencia del cierre lo mostrará.

@@ -62,20 +62,23 @@ const mockGet = (cierre: CierreCaja | null) =>
   );
 
 describe('Cierre de caja del encargado', () => {
-  it('muestra lo esperado en caja, lo que no entra y lo que sobró', async () => {
+  it('espera en la cuenta lo pagado con QR, los invitados y los abonos, y dice lo que sobró', async () => {
     mockGet(null);
     renderConProveedores(<CierreCajaSection />);
 
     expect(await screen.findByText('Caja de hoy')).toBeInTheDocument();
-    expect(await screen.findByText('Esperado: $50.000')).toBeInTheDocument();
-    const desglose = screen.getByText('Esperado en caja').closest('li')!;
-    expect(desglose).toHaveTextContent('$50.000');
-    expect(screen.getByText('Pagado con QR').closest('li')).toHaveTextContent('$75.000');
+    expect(await screen.findByText(/^Esperado: \$50\.000\. Míralo en los movimientos de Bancolombia/)).toBeInTheDocument();
+    expect(screen.getByText('Esperado en la cuenta').closest('li')).toHaveTextContent('$50.000');
+    expect(screen.getByText('Almuerzos pagados con QR').closest('li')).toHaveTextContent('$75.000');
+    // Las reservas en efectivo de antes del QR solo salen si las hubo
+    expect(screen.getByText('Reservas de antes del QR').closest('li')).toHaveTextContent('$10.000');
+    // Avisa del QR sin confirmar antes de cerrar
+    expect(screen.getByText(/Hay \$5\.000 en pagos con QR sin confirmar/)).toBeInTheDocument();
     expect(screen.getByText('Pagados sin recoger').closest('li')).toHaveTextContent('3 almuerzos que sobraron');
     expect(screen.getByText('Pagados sin recoger').closest('li')).toHaveTextContent('$15.000');
   });
 
-  it('cierra la caja con el efectivo contado y avisa la diferencia antes de enviar', async () => {
+  it('cierra con lo recibido en la cuenta y avisa la diferencia antes de enviar', async () => {
     mockGet(null);
     const post = vi.spyOn(apiClient, 'post').mockResolvedValue(
       respuesta({ message: 'Caja cerrada con un faltante de $2.000.', cierre: CERRADO })
@@ -84,10 +87,10 @@ describe('Cierre de caja del encargado', () => {
 
     // Sin efectivo no se envía
     await userEvent.click(await screen.findByRole('button', { name: 'Cerrar caja' }));
-    expect(screen.getByText('Escribe el efectivo que contaste en la caja.')).toBeInTheDocument();
+    expect(screen.getByText('Escribe lo que llegó a la cuenta ese día.')).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
 
-    await userEvent.type(screen.getByLabelText(/Efectivo contado/), '48000');
+    await userEvent.type(screen.getByLabelText(/Recibido en la cuenta/), '48000');
     expect(screen.getByText('Faltan $2.000')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Observaciones'), 'Un aprendiz paga mañana');
     await userEvent.click(screen.getByRole('button', { name: 'Cerrar caja' }));

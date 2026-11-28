@@ -129,7 +129,7 @@ describe('El instructor fía o paga con QR (ADR 026 → ADR 027 → ADR 028)', (
     assert.strictEqual((await venta(conQr)).estado_pago, 'pendiente');
   });
 
-  it('el cierre de caja espera el contado, deja el fiado como crédito y el QR aparte', async () => {
+  it('el cierre espera el contado de antes, deja el fiado como crédito y el QR sin confirmar aparte', async () => {
     const otro = await crearUsuario('Instructora Fiado', '8600000003', 'instructor');
     const tercero = await crearUsuario('Instructor QR', '8600000004', 'instructor');
     await ventaAnterior(instructor.id, menuHoy, 'efectivo');
