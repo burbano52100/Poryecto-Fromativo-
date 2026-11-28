@@ -14,6 +14,7 @@ import { GruposSection } from '../components/organisms/GruposSection';
 import { BuzonSugerenciasEncargadoSection } from '../components/organisms/BuzonSugerenciasEncargadoSection';
 import { VisitasInstitucionalesSection } from '../components/organisms/VisitasInstitucionalesSection';
 import { ComprobantesSection } from '../components/organisms/ComprobantesSection';
+import { CierreCajaSection } from '../components/organisms/CierreCajaSection';
 
 interface EncargadoDashboardPageProps {
   user?: User;
@@ -58,6 +59,9 @@ export const EncargadoDashboardPage = ({
 
       {/* 1b. PAGOS CON QR: comprobantes por revisar y los de hoy (ADR 027) */}
       {activeSection === 'comprobantes' && <ComprobantesSection />}
+
+      {/* 1c. CIERRE DE CAJA: efectivo contado, diferencia y lo que sobró (ADR 021, 030) */}
+      {activeSection === 'caja' && <CierreCajaSection />}
 
       {/* 2. MENÚ DEL DÍA SECTION */}
       {activeSection === 'menu' && <MenuDelDiaEncargadoSection />}

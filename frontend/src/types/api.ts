@@ -683,3 +683,60 @@ export interface ResumenComprobantes {
   rechazados_hoy: number;
   en_revision: number;
 }
+
+// ---------------------------------------------------------------- Cierre de caja (ADR 021)
+export interface CierreCaja {
+  id: string;
+  fecha: string;
+  almuerzos_aprendices: number;
+  almuerzos_beneficiarios: number;
+  almuerzos_instructores: number;
+  almuerzos_invitados_instructores: number;
+  almuerzos_invitados_aprendices: number;
+  almuerzos_invitados_corrientes: number;
+  ingresos_esperados: number;
+  ingresos_recibidos: number;
+  /** Recibido menos esperado: positivo es sobrante, negativo faltante. */
+  diferencia: number;
+  observaciones: string | null;
+  estado: 'cerrado' | 'reabierto';
+  fecha_hora_cierre: string | null;
+  cerrado_por: string | null;
+  fecha_hora_reapertura: string | null;
+  reabierto_por: string | null;
+  motivo_reapertura: string | null;
+}
+
+export interface ResumenCierre {
+  fecha: string;
+  almuerzos: {
+    aprendices: number;
+    beneficiarios: number;
+    instructores: number;
+    invitados_instructores: number;
+    invitados_aprendices: number;
+    invitados_corrientes: number;
+    total: number;
+  };
+  ingresos: {
+    aprendices: number;
+    aprendices_pagados: number;
+    aprendices_pendientes: number;
+    invitados: number;
+    pagos_deuda: number;
+    instructores_contado: number;
+    credito_instructores: number;
+    qr_pagados: number;
+    qr_pendientes: number;
+  };
+  ingresos_esperados: number;
+  /** Pagados, fiados o gratis que nadie recogió (ADR 030). */
+  sin_recoger: { almuerzos: number; valor: number };
+  cierre: CierreCaja | null;
+}
+
+export interface HistorialCierres {
+  desde: string;
+  hasta: string;
+  items: CierreCaja[];
+}

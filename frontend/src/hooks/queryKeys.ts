@@ -24,6 +24,10 @@ export const queryKeys = {
   // Bajo ['grupos'] para que marcar o deshacer una entrega también lo refresque
   sinRecoger: ['grupos', 'sin-recoger'] as const,
   sugerencias: ['sugerencias'] as const,
+  // Cierre de caja (ADR 021): invalidar ['cierres-caja'] refresca el resumen y el historial
+  cierres: ['cierres-caja'] as const,
+  resumenCierre: (fecha: string) => ['cierres-caja', 'resumen', fecha] as const,
+  historialCierres: ['cierres-caja', 'historial'] as const,
   estudiantes: ['beneficiarios', 'estudiantes'] as const,
   inventario: ['inventario'] as const,
   materiales: ['inventario', 'materiales'] as const,

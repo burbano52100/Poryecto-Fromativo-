@@ -11,6 +11,7 @@ import {
   History,
   Home,
   ListFilter,
+  LockKeyhole,
   LogOut,
   Mail,
   Package,
@@ -43,6 +44,7 @@ export type SectionType =
   | 'perfil'
   | 'ventas'
   | 'comprobantes'
+  | 'caja'
   | 'menu'
   | 'almuerzosInvitados'
   | 'almuerzosEspeciales'
@@ -128,6 +130,7 @@ export const Sidebar = ({
     ? [
         { id: 'ventas', label: 'Ventas', icon: <TrendingUp /> },
         { id: 'comprobantes', label: 'Pagos con QR', icon: <QrCode />, badge: comprobantesPorRevisar },
+        { id: 'caja', label: 'Cierre de caja', icon: <LockKeyhole /> },
         { id: 'menu', label: 'Menú del día', icon: <Utensils /> },
         { id: 'almuerzosInvitados', label: 'Almuerzos invitados', icon: <HandPlatter /> },
         { id: 'almuerzosEspeciales', label: 'Almuerzos especiales', icon: <ConciergeBell /> },

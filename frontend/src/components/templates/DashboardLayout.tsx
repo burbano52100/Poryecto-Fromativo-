@@ -25,6 +25,7 @@ const TITULOS: Record<SectionType, string> = {
   perfil: 'Mi perfil',
   ventas: 'Ventas',
   comprobantes: 'Pagos con QR',
+  caja: 'Cierre de caja',
   menu: 'Menú del día',
   almuerzosInvitados: 'Almuerzos invitados',
   almuerzosEspeciales: 'Almuerzos especiales',
