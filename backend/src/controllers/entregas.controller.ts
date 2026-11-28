@@ -1,7 +1,8 @@
 import { Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { AuthenticatedRequest } from '../middleware/auth.middleware.js';
-import { marcarEntrega, METODOS_ENTREGA } from '../services/entregas.service.js';
+import { deshacerEntrega, marcarEntrega, METODOS_ENTREGA } from '../services/entregas.service.js';
+import { parseId } from '../utils/validacion.js';
 
 const entregaSchema = z
   .object({
@@ -37,6 +38,20 @@ export const registrarEntrega = async (req: AuthenticatedRequest, res: Response,
       usuario: req.user,
     });
     return res.json({ ...entrega, message: `Almuerzo entregado a ${entrega.nombre}.` });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * DELETE /api/entregas/:ventaId — deshace una entrega marcada por error, el mismo día (ADR 029).
+ * Acceso: encargado
+ */
+export const anularEntrega = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    const ventaId = parseId(req.params.ventaId, 'El identificador de la reserva no es válido.');
+    const resultado = await deshacerEntrega({ ventaId, usuario: req.user });
+    return res.json({ ...resultado, message: `Se deshizo la entrega a ${resultado.nombre}.` });
   } catch (error) {
     next(error);
   }

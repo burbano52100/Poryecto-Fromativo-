@@ -106,3 +106,46 @@ export const marcarEntrega = async (opciones: {
       metodo_verificacion: opciones.metodo,
     };
   });
+
+/**
+ * Deshace una entrega marcada por error. Solo el mismo día del menú: después ya no se sabe si
+ * la persona recibió el almuerzo. Responde 409 si la reserva no estaba entregada.
+ */
+export const deshacerEntrega = async (opciones: {
+  ventaId: string;
+  usuario?: AuthenticatedUser;
+}): Promise<{ venta_id: string; nombre: string }> =>
+  withTransaction(async (client) => {
+    const ventaRes = await client.query(
+      `SELECT v.id, v.entregado_en, v.metodo_verificacion,
+              (m.fecha = (NOW() AT TIME ZONE 'America/Bogota')::date) AS es_hoy,
+              u.nombre
+       FROM ventas v
+       JOIN menus_dia m ON m.id = v.menu_id
+       JOIN usuarios u ON u.id = v.usuario_id
+       WHERE v.id = $1
+       FOR UPDATE OF v;`,
+      [opciones.ventaId]
+    );
+    const venta = ventaRes.rows[0];
+    if (!venta) throw new AppError('Reserva no encontrada.', 404);
+    if (!venta.entregado_en) throw new AppError(`El almuerzo de ${venta.nombre} no estaba entregado.`, 409);
+    if (!venta.es_hoy) throw new AppError('Solo se deshace la entrega del menú de hoy.', 409);
+
+    await client.query(
+      "UPDATE ventas SET entregado_en = NULL, entregado_por = NULL, metodo_verificacion = 'manual' WHERE id = $1;",
+      [opciones.ventaId]
+    );
+    await registrarAuditoria(
+      {
+        usuario: opciones.usuario,
+        accion: 'revertir',
+        entidad: 'venta',
+        entidadId: opciones.ventaId,
+        antes: { entregado_en: venta.entregado_en, metodo_verificacion: venta.metodo_verificacion },
+        despues: { entregado_en: null },
+      },
+      client
+    );
+    return { venta_id: opciones.ventaId, nombre: venta.nombre };
+  });

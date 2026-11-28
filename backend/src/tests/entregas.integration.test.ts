@@ -136,6 +136,42 @@ describe('POST /api/entregas', () => {
     assert.strictEqual(sinReserva.status, 404);
   });
 
+  it('deshace una entrega marcada por error y se puede volver a entregar', async () => {
+    assert.strictEqual((await entregar({ venta_id: ventaPagada })).status, 200);
+    const deshacer = (id: string, token = encargado.token) =>
+      request(app).delete(`/api/entregas/${id}`).set('Authorization', `Bearer ${token}`);
+
+    assert.strictEqual((await deshacer(ventaPagada, pagado.token)).status, 403);
+    const res = await deshacer(ventaPagada);
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    const venta = await pool.query('SELECT entregado_en, entregado_por FROM ventas WHERE id = $1;', [ventaPagada]);
+    assert.strictEqual(venta.rows[0].entregado_en, null);
+    assert.strictEqual(venta.rows[0].entregado_por, null);
+
+    const otraVez = await deshacer(ventaPagada);
+    assert.strictEqual(otraVez.status, 409);
+    assert.match(otraVez.body.message, /no estaba entregado/);
+    assert.strictEqual((await deshacer('abc')).status, 400);
+    assert.strictEqual((await deshacer('00000000-0000-0000-0000-000000000000')).status, 404);
+
+    assert.strictEqual((await entregar({ venta_id: ventaPagada })).status, 200);
+    const auditoria = await pool.query(
+      "SELECT accion FROM auditoria WHERE entidad = 'venta' AND entidad_id = $1;",
+      [ventaPagada]
+    );
+    assert.deepStrictEqual(auditoria.rows.map((r) => r.accion).sort(), ['marcar_entregado', 'marcar_entregado', 'revertir']);
+  });
+
+  it('no deshace la entrega de otro día', async () => {
+    const menuAyer = await crearMenu('Menú de ayer', { diasAtras: 1, estado: 'completado' });
+    const otro = await crearUsuario('Rosa Ayer', '8500000007', 'aprendiz', { fichaId });
+    const ventaAyer = await insertarVenta(otro, menuAyer, 'pagado');
+    await pool.query('UPDATE ventas SET entregado_en = NOW() - interval \'1 day\' WHERE id = $1;', [ventaAyer]);
+    const res = await request(app).delete(`/api/entregas/${ventaAyer}`).set('Authorization', `Bearer ${encargado.token}`);
+    assert.strictEqual(res.status, 409);
+    assert.match(res.body.message, /menú de hoy/);
+  });
+
   it('valida el cuerpo y el rol', async () => {
     assert.strictEqual((await entregar({})).status, 400);
     assert.strictEqual((await entregar({ venta_id: ventaPagada, usuario_id: pagado.id })).status, 400);

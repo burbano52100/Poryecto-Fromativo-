@@ -516,4 +516,8 @@ Solo `encargado`.
 - **Body**: `{ "venta_id": "uuid" }` o `{ "usuario_id": "uuid" }` (uno de los dos), y `"metodo": "manual" | "facial"` (por defecto `manual`). Con `usuario_id` se entrega la reserva de hoy de esa persona: así lo llamará el módulo de reconocimiento facial.
 - **Respuesta 200**: `{ venta_id, usuario_id, nombre, entregado_en, metodo_verificacion, message }`
 - **Errores**: `400` si el cuerpo no es válido; `403` si no es encargado; `404` si la reserva no existe o la persona no reservó hoy; `409` si la reserva fue anulada, es de otro día, falta pagarla con el QR o ya se entregó.
+### `DELETE /api/entregas/:ventaId`
+- Deshace una entrega marcada por error: la reserva vuelve a "falta entregar". Solo el mismo día del menú.
+- **Errores**: `400` id inválido; `404` si no existe; `409` si no estaba entregada o es de otro día.
+
 - `GET /api/consumos`, `GET /api/menus/activo` (`mi_reserva`) y `GET /api/ventas` (`transacciones`) traen `entregado_en`.

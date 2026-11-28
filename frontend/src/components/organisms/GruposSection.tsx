@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Award, ChevronDown, NotebookPen, PackageCheck } from 'lucide-react';
+import { Award, ChevronDown, NotebookPen, PackageCheck, Undo2 } from 'lucide-react';
 import { Chip, Separator, ToggleButton } from '@heroui/react';
 import { Button } from '../atoms/Button';
 import { EstadoPagoBadge } from '../atoms/EstadoPagoBadge';
@@ -11,6 +11,7 @@ import { SearchInput } from '../molecules/SearchInput';
 import { SectionCard } from '../molecules/SectionCard';
 import {
   useAprendicesDeGrupo,
+  useDeshacerEntrega,
   useGrupos,
   useInstructoresHoy,
   useMarcarEntrega,
@@ -32,18 +33,35 @@ const puedeEntregarse = (p: AprendizConReserva) => p.estado_pago !== 'pendiente'
 const ControlEntrega = ({
   persona,
   entregando,
+  deshaciendo,
   onEntregar,
+  onDeshacer,
 }: {
   persona: AprendizConReserva;
   entregando: boolean;
+  deshaciendo: boolean;
   onEntregar: () => void;
+  onDeshacer: () => void;
 }) => {
   if (persona.entregado_en) {
     return (
-      <Chip size="sm" variant="soft" color="success">
-        <PackageCheck className="size-3.5" />
-        <Chip.Label>Entregado {hora(persona.entregado_en)}</Chip.Label>
-      </Chip>
+      <div className="flex items-center gap-1">
+        <Chip size="sm" variant="soft" color="success">
+          <PackageCheck className="size-3.5" />
+          <Chip.Label>Entregado {hora(persona.entregado_en)}</Chip.Label>
+        </Chip>
+        {/* Por si se marcó por error: vuelve a "falta entregar" */}
+        <Button
+          size="sm"
+          variant="ghost"
+          isIconOnly
+          isPending={deshaciendo}
+          onPress={onDeshacer}
+          aria-label={`Deshacer la entrega a ${persona.name}`}
+        >
+          {!deshaciendo && <Undo2 />}
+        </Button>
+      </div>
     );
   }
   if (!puedeEntregarse(persona)) {
@@ -61,6 +79,7 @@ const ControlEntrega = ({
 const PagosDeHoy = ({ personas }: { personas: AprendizConReserva[] }) => {
   const marcarPago = useMarcarPagoAprendiz();
   const marcarEntrega = useMarcarEntrega();
+  const deshacerEntrega = useDeshacerEntrega();
 
   return (
     <div className="flex flex-col gap-2">
@@ -70,11 +89,15 @@ const PagosDeHoy = ({ personas }: { personas: AprendizConReserva[] }) => {
       {marcarEntrega.isError && (
         <ErrorAlert error={marcarEntrega.error} titulo="No se pudo marcar la entrega" onCerrar={() => marcarEntrega.reset()} />
       )}
+      {deshacerEntrega.isError && (
+        <ErrorAlert error={deshacerEntrega.error} titulo="No se pudo deshacer la entrega" onCerrar={() => deshacerEntrega.reset()} />
+      )}
       <ul className="divide-y divide-separator rounded-xl bg-surface">
         {personas.map((aprendiz) => {
           const actualizando = marcarPago.isPending && marcarPago.variables?.ventaId === aprendiz.venta_id;
           const entregando = marcarEntrega.isPending && marcarEntrega.variables?.ventaId === aprendiz.venta_id;
           const entregado = Boolean(aprendiz.entregado_en);
+          const deshaciendo = deshacerEntrega.isPending && deshacerEntrega.variables?.ventaId === aprendiz.venta_id;
           return (
             <li key={aprendiz.venta_id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
@@ -124,7 +147,9 @@ const PagosDeHoy = ({ personas }: { personas: AprendizConReserva[] }) => {
               <ControlEntrega
                 persona={aprendiz}
                 entregando={entregando}
+                deshaciendo={deshaciendo}
                 onEntregar={() => marcarEntrega.mutate({ ventaId: aprendiz.venta_id })}
+                onDeshacer={() => deshacerEntrega.mutate({ ventaId: aprendiz.venta_id })}
               />
               </div>
             </li>

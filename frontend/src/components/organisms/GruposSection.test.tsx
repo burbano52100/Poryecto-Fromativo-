@@ -131,6 +131,11 @@ describe('Grupos del Encargado', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Entregar a Ana Beneficiaria' }));
     expect(post).toHaveBeenCalledWith('/entregas', { venta_id: 'venta-ana', metodo: 'manual' });
+
+    // Una entrega marcada por error se deshace
+    const borrar = vi.spyOn(apiClient, 'delete').mockResolvedValue(respuesta({ venta_id: 'venta-diana' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Deshacer la entrega a Diana Entregada' }));
+    expect(borrar).toHaveBeenCalledWith('/entregas/venta-diana');
   });
 
   it('ordena las fichas de la que más reservó hoy a la que menos', async () => {

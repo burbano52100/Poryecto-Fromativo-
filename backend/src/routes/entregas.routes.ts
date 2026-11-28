@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { registrarEntrega } from '../controllers/entregas.controller.js';
+import { anularEntrega, registrarEntrega } from '../controllers/entregas.controller.js';
 import { authenticateToken } from '../middleware/auth.middleware.js';
 import { requireRole } from '../middleware/role.middleware.js';
 
@@ -7,5 +7,6 @@ import { requireRole } from '../middleware/role.middleware.js';
 const router = Router();
 
 router.post('/', authenticateToken, requireRole('encargado'), registrarEntrega);
+router.delete('/:ventaId', authenticateToken, requireRole('encargado'), anularEntrega);
 
 export default router;

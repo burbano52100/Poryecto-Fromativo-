@@ -52,6 +52,18 @@ export const useMarcarEntrega = () => {
   });
 };
 
+/** DELETE /api/entregas/:ventaId: deshace una entrega marcada por error, el mismo día (ADR 029). */
+export const useDeshacerEntrega = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ ventaId }: { ventaId: string }) => (await apiClient.delete(`/entregas/${ventaId}`)).data,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.grupos });
+      queryClient.invalidateQueries({ queryKey: queryKeys.ventas });
+    },
+  });
+};
+
 /** PATCH /api/grupos/ventas/:ventaId/pago: Pagado / No pagado de un almuerzo que se paga en la ventanilla. */
 export const useMarcarPagoAprendiz = () => {
   const queryClient = useQueryClient();
