@@ -31,6 +31,7 @@ export const queryKeys = {
   estudiantes: ['beneficiarios', 'estudiantes'] as const,
   inventario: ['inventario'] as const,
   materiales: ['inventario', 'materiales'] as const,
+  avisosInventario: ['inventario', 'avisos'] as const,
   recetas: ['inventario', 'recetas'] as const,
   kardex: (filtros: FiltrosKardex) => ['inventario', 'kardex', filtros] as const,
   mermas: ['inventario', 'mermas'] as const,

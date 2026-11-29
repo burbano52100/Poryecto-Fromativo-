@@ -3,6 +3,8 @@ import { createApp } from './app.js';
 import { withTransaction } from './services/inventario.service.js';
 import { finalizarBeneficiosVencidos } from './services/beneficios.service.js';
 import { liberarReservasVencidas } from './services/pagoQr.service.js';
+import { cerrarMenusPasados } from './services/menus.service.js';
+import { revisarVencimientos } from './services/avisosInventario.service.js';
 
 dotenv.config();
 
@@ -34,10 +36,27 @@ const revisarReservasQr = () =>
     })
     .catch((error) => console.error('[Pago QR] No se pudieron revisar las reservas vencidas:', error));
 
+/**
+ * Cada hora: se cierran los menús de días pasados (ADR 033) y se avisa de los materiales vencidos
+ * o por vencer (ADR 034). También corre al arrancar, así el primer día del despliegue queda al día.
+ */
+const revisarDiaAnterior = () =>
+  cerrarMenusPasados({ forzar: true })
+    .then((n) => {
+      if (n > 0) console.log(`[Menús] ${n} menú(s) de días pasados cerrado(s).`);
+    })
+    .then(() => withTransaction((client) => revisarVencimientos(client)))
+    .then((n) => {
+      if (n > 0) console.log(`[Inventario] ${n} aviso(s) nuevo(s) de vencimiento.`);
+    })
+    .catch((error) => console.error('[Menús e inventario] No se pudo hacer la revisión diaria:', error));
+
 app.listen(PORT, () => {
   console.log(`🚀 Servidor Express de SARA escuchando en http://localhost:${PORT}`);
   console.log(`🔒 Modo seguro activo (JWT verificado, Helmet, CORS configurado)`);
   void revisarBeneficios();
+  void revisarDiaAnterior();
+  setInterval(revisarDiaAnterior, UNA_HORA_MS).unref();
   setInterval(revisarBeneficios, UNA_HORA_MS).unref();
   setInterval(revisarReservasQr, 60 * 1000).unref();
 });

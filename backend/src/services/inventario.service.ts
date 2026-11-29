@@ -1,9 +1,14 @@
 import pg from 'pg';
 import { getClient } from '../db/index.js';
 import { AppError } from '../middleware/error.middleware.js';
+import { crearAlerta } from './alertas.service.js';
 
-/** Decimales que admite stock_actual (NUMERIC(12,2)) en movimientos de stock. */
-export const DECIMALES_STOCK = 2;
+/** Decimales del stock y de sus movimientos: NUMERIC(12,3) desde la migración 023 (ADR 034). */
+export const DECIMALES_STOCK = 3;
+/** Decimales de los costos en pesos (NUMERIC(12,2)). */
+export const DECIMALES_COSTO = 2;
+/** Días antes del vencimiento en que un material pasa a "Venciendo" y se avisa. */
+export const DIAS_AVISO_VENCIMIENTO = 5;
 /** Decimales que admiten las cantidades de ingredientes (NUMERIC(12,3)). */
 export const DECIMALES_INGREDIENTE = 3;
 
@@ -11,7 +16,9 @@ export const DECIMALES_INGREDIENTE = 3;
 export const ESTADO_MATERIAL_SQL = `
   CASE
     WHEN m.fecha_vencimiento IS NOT NULL
-         AND m.fecha_vencimiento <= (NOW() AT TIME ZONE 'America/Bogota')::date + 5 THEN 'Venciendo'
+         AND m.fecha_vencimiento < (NOW() AT TIME ZONE 'America/Bogota')::date THEN 'Vencido'
+    WHEN m.fecha_vencimiento IS NOT NULL
+         AND m.fecha_vencimiento <= (NOW() AT TIME ZONE 'America/Bogota')::date + ${DIAS_AVISO_VENCIMIENTO} THEN 'Venciendo'
     WHEN m.stock_actual <= m.stock_minimo * 0.5 THEN 'Crítico'
     WHEN m.stock_actual <= m.stock_minimo THEN 'Bajo'
     ELSE 'Bueno'
@@ -29,6 +36,12 @@ export interface MovimientoInput {
   usuarioId: string | null;
   referenciaTipo?: string;
   referenciaId?: string | null;
+  /**
+   * Solo en entradas: lo que costó cada unidad comprada. El costo del material pasa a ser el
+   * promedio ponderado entre lo que había y lo que entra (ADR 034). Sin él, la entrada se valora
+   * al costo actual y el promedio no cambia.
+   */
+  costoUnitario?: number;
 }
 
 export interface MovimientoResultado {
@@ -37,11 +50,31 @@ export interface MovimientoResultado {
   nombre: string;
   unidad: string;
   saldo: number;
+  /** Costo del material después del movimiento (promedio ponderado). */
+  costoPromedio: number;
+  /** true si la entrada cambió el costo del material (hay que recalcular sus recetas). */
+  cambioCosto: boolean;
 }
 
 const redondear = (valor: number, decimales: number): number => {
   const factor = 10 ** decimales;
-  return Math.round(valor * factor) / factor;
+  return Math.round((valor + Number.EPSILON) * factor) / factor;
+};
+
+/**
+ * Costo promedio ponderado después de una entrada (ADR 034):
+ * (stock anterior × costo anterior + cantidad × costo de la compra) ÷ (stock anterior + cantidad).
+ * Si no había stock (o era negativo por un error viejo), el costo es el de la compra.
+ */
+export const costoPromedioPonderado = (
+  stockAnterior: number,
+  costoAnterior: number,
+  cantidad: number,
+  costoEntrada: number
+): number => {
+  if (stockAnterior <= 0) return redondear(costoEntrada, DECIMALES_COSTO);
+  const total = stockAnterior + cantidad;
+  return redondear((stockAnterior * costoAnterior + cantidad * costoEntrada) / total, DECIMALES_COSTO);
 };
 
 /** Ejecuta fn dentro de una transacción con un cliente dedicado. */
@@ -70,7 +103,8 @@ export async function registrarMovimiento(
   input: MovimientoInput
 ): Promise<MovimientoResultado> {
   const matRes = await client.query(
-    `SELECT id, nombre, unidad_medida, stock_actual::float8 AS stock
+    `SELECT id, nombre, unidad_medida, stock_actual::float8 AS stock, stock_minimo::float8 AS minimo,
+            costo_unitario::float8 AS costo
      FROM materiales WHERE id = $1 AND activo = true FOR UPDATE;`,
     [input.materialId]
   );
@@ -88,14 +122,36 @@ export async function registrarMovimiento(
     );
   }
 
-  await client.query('UPDATE materiales SET stock_actual = $1 WHERE id = $2;', [saldo, material.id]);
+  const esEntrada = input.tipo === 'entrada';
+  const costoEntrada = esEntrada ? (input.costoUnitario ?? material.costo) : null;
+  const costoPromedio = esEntrada
+    ? costoPromedioPonderado(material.stock, material.costo, input.cantidad, costoEntrada as number)
+    : material.costo;
+  const cambioCosto = costoPromedio !== material.costo;
+
+  await client.query('UPDATE materiales SET stock_actual = $1, costo_unitario = $2 WHERE id = $3;', [
+    saldo,
+    costoPromedio,
+    material.id,
+  ]);
+
+  // Aviso cuando una salida, merma o descuento por receta deja el stock en el mínimo o por debajo.
+  // Solo al cruzar el límite: un material que ya estaba bajo no repite el aviso en cada venta.
+  if (!esEntrada && material.minimo > 0 && material.stock > material.minimo && saldo <= material.minimo) {
+    await crearAlerta(
+      'stock_bajo',
+      `${material.nombre} quedó en ${saldo} ${material.unidad_medida}, por debajo del mínimo de ${material.minimo} ${material.unidad_medida}.`,
+      { materialId: material.id, saldo, minimo: material.minimo },
+      client
+    );
+  }
 
   // clock_timestamp() conserva el orden de varios movimientos dentro de una misma transacción
   const kardexRes = await client.query(
     `INSERT INTO movimientos_kardex
        (material_id, fecha_hora, usuario_id, tipo, concepto, cantidad_entrada, cantidad_salida, saldo_resultante,
-        referencia_tipo, referencia_id)
-     VALUES ($1, clock_timestamp(), $2, $3, $4, $5, $6, $7, $8, $9)
+        referencia_tipo, referencia_id, costo_unitario, costo_promedio)
+     VALUES ($1, clock_timestamp(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
      RETURNING id;`,
     [
       material.id,
@@ -107,6 +163,8 @@ export async function registrarMovimiento(
       saldo,
       input.referenciaTipo ?? null,
       input.referenciaId ?? null,
+      costoEntrada,
+      costoPromedio,
     ]
   );
 
@@ -116,6 +174,8 @@ export async function registrarMovimiento(
     nombre: material.nombre,
     unidad: material.unidad_medida,
     saldo,
+    costoPromedio,
+    cambioCosto,
   };
 }
 

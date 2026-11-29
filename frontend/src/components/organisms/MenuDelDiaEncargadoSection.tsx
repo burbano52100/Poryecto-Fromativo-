@@ -53,6 +53,8 @@ export const MenuDelDiaEncargadoSection = () => {
   const { data: menus, isLoading, isError, error } = useMenus();
   const activeMenu = menus?.[0];
   const isMenuAvailable = activeMenu?.estado === 'activo';
+  // Un menú de un día pasado queda cerrado solo y no se vuelve a abrir (ADR 033)
+  const esMenuPasado = !!activeMenu && activeMenu.fecha < hoyBogota();
   const { data: recetas = [] } = useRecetasParaMenu();
 
   const publishMutation = usePublicarMenu();
@@ -151,7 +153,14 @@ export const MenuDelDiaEncargadoSection = () => {
               error={errors.dishName?.message}
               {...register('dishName')}
             />
-            <FormField label="Fecha del menú" type="date" required error={errors.date?.message} {...register('date')} />
+            <FormField
+              label="Fecha del menú"
+              type="date"
+              required
+              min={hoyBogota()}
+              error={errors.date?.message}
+              {...register('date')}
+            />
           </div>
 
           <TextAreaField
@@ -250,18 +259,24 @@ export const MenuDelDiaEncargadoSection = () => {
             {isLoading ? (
               <Skeleton className="h-5 w-20 rounded-full" />
             ) : (
-              <Chip size="sm" variant="soft" color={isMenuAvailable ? 'success' : 'danger'}>
-                {isMenuAvailable ? 'Disponible' : 'No disponible'}
+              <Chip size="sm" variant="soft" color={esMenuPasado ? 'default' : isMenuAvailable ? 'success' : 'danger'}>
+                {esMenuPasado ? 'Cerrado' : isMenuAvailable ? 'Disponible' : 'No disponible'}
               </Chip>
             )}
           </span>
         }
-        descripcion={activeMenu ? `${activeMenu.nombre} · ${activeMenu.fecha}` : 'Aún no hay menús publicados'}
+        descripcion={
+          !activeMenu
+            ? 'Aún no hay menús publicados'
+            : esMenuPasado
+              ? `${activeMenu.nombre} · ${activeMenu.fecha}. Se cerró solo al terminar el día; publica el de hoy`
+              : `${activeMenu.nombre} · ${activeMenu.fecha}`
+        }
         acciones={
           <Button
             variant={isMenuAvailable ? 'danger-soft' : 'secondary'}
             onPress={handleToggleAvailable}
-            isDisabled={!activeMenu}
+            isDisabled={!activeMenu || esMenuPasado}
             isPending={toggleStatusMutation.isPending}
           >
             <Power />

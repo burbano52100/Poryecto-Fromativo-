@@ -4,6 +4,7 @@ import {
   getVisitasKPI,
   createVisita,
   marcarVisitaRealizada,
+  cancelarVisita,
 } from '../controllers/visitas.controller.js';
 import { authenticateToken } from '../middleware/auth.middleware.js';
 import { requireRole } from '../middleware/role.middleware.js';
@@ -17,5 +18,6 @@ router.get('/', getVisitas);
 router.get('/kpi', getVisitasKPI);
 router.post('/', createVisita);
 router.patch('/:id/realizada', marcarVisitaRealizada);
+router.patch('/:id/cancelar', cancelarVisita);
 
 export default router;

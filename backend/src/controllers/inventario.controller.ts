@@ -15,6 +15,7 @@ import {
   withTransaction,
 } from '../services/inventario.service.js';
 import { registrarAuditoria } from '../services/auditoria.service.js';
+import { listarAvisosInventario } from '../services/avisosInventario.service.js';
 
 // ---------------------------------------------------------------------
 // Validaciones comunes
@@ -35,6 +36,12 @@ const montoSchema = z.coerce
   .number({ message: 'El valor debe ser un número.' })
   .min(0, 'El valor no puede ser negativo.')
   .refine(tieneMaxDecimales(2), 'El valor admite máximo 2 decimales.');
+
+/** Stock mínimo: cero o más, con los mismos decimales del stock (ADR 034). */
+const stockMinimoSchema = z.coerce
+  .number({ message: 'El stock mínimo debe ser un número.' })
+  .min(0, 'El stock mínimo no puede ser negativo.')
+  .refine(tieneMaxDecimales(DECIMALES_STOCK), `El stock mínimo admite máximo ${DECIMALES_STOCK} decimales.`);
 
 const uuidSchema = z.string().uuid('El identificador no es válido.');
 
@@ -110,7 +117,7 @@ const materialSchema = z.object({
     .number({ message: 'El stock debe ser un número.' })
     .min(0, 'El stock inicial no puede ser negativo.')
     .refine(tieneMaxDecimales(DECIMALES_STOCK), `El stock admite máximo ${DECIMALES_STOCK} decimales.`),
-  stock_minimo: montoSchema.default(10),
+  stock_minimo: stockMinimoSchema.default(10),
   costo_unitario: montoSchema.default(0),
 });
 
@@ -135,6 +142,7 @@ export const addMaterial = async (req: AuthenticatedRequest, res: Response, next
         cantidad: data.stock,
         concepto: 'Ingreso inicial de material',
         usuarioId: req.user?.id || null,
+        costoUnitario: data.costo_unitario,
       });
 
       return obtenerMaterial(client, id);
@@ -153,7 +161,7 @@ const materialUpdateSchema = z
     category: z.string().trim().optional(),
     unit: z.string().trim().min(1, 'La unidad de medida no puede quedar vacía.').optional(),
     expiry: fechaSchema.nullable().optional(),
-    stock_minimo: montoSchema.optional(),
+    stock_minimo: stockMinimoSchema.optional(),
     costo_unitario: montoSchema.optional(),
   })
   .strict();
@@ -268,6 +276,8 @@ export const registrarEntrada = async (req: AuthenticatedRequest, res: Response,
         cantidad: data.cantidad,
         concepto: data.concepto || 'Entrada de stock',
         usuarioId: req.user?.id || null,
+        // El costo de la compra se promedia con lo que había (ADR 034)
+        costoUnitario: data.costo_unitario,
       });
       await registrarAuditoria(
         {
@@ -275,21 +285,21 @@ export const registrarEntrada = async (req: AuthenticatedRequest, res: Response,
           accion: 'crear',
           entidad: 'movimiento_inventario',
           entidadId: mov.movimientoId,
-          despues: { tipo: 'entrada', material: mov.nombre, cantidad: data.cantidad, saldo: mov.saldo, concepto: data.concepto || 'Entrada de stock' },
+          despues: {
+            tipo: 'entrada',
+            material: mov.nombre,
+            cantidad: data.cantidad,
+            saldo: mov.saldo,
+            concepto: data.concepto || 'Entrada de stock',
+            costo_compra: data.costo_unitario ?? null,
+            costo_promedio: mov.costoPromedio,
+          },
         },
         client
       );
 
-      if (data.costo_unitario !== undefined) {
-        const costoRes = await client.query(
-          `UPDATE materiales SET costo_unitario = $1
-           WHERE id = $2 AND costo_unitario IS DISTINCT FROM $1::numeric
-           RETURNING id;`,
-          [data.costo_unitario, id]
-        );
-        if (costoRes.rows.length > 0) {
-          await recalcularRecetasDeMaterial(client, id);
-        }
+      if (mov.cambioCosto) {
+        await recalcularRecetasDeMaterial(client, id);
       }
 
       return { movimiento_id: mov.movimientoId, material: await obtenerMaterial(client, id) };
@@ -333,6 +343,15 @@ export const registrarSalida = async (req: AuthenticatedRequest, res: Response, 
     });
 
     return res.status(201).json(resultado);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** GET /api/inventario/avisos — materiales vencidos, por vencer y en el mínimo o por debajo (ADR 034). */
+export const getAvisosInventario = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    return res.json(await listarAvisosInventario());
   } catch (error) {
     next(error);
   }
@@ -538,6 +557,8 @@ export const getKardex = async (req: AuthenticatedRequest, res: Response, next: 
               k.cantidad_entrada::float8 AS cantidad_entrada,
               k.cantidad_salida::float8 AS cantidad_salida,
               k.saldo_resultante::float8 AS saldo,
+              k.costo_unitario::float8 AS costo_unitario,
+              k.costo_promedio::float8 AS costo_promedio,
               CASE WHEN k.cantidad_entrada IS NOT NULL
                    THEN CONCAT('+', k.cantidad_entrada::float8, ' ', m.unidad_medida) ELSE '-' END AS entry,
               CASE WHEN k.cantidad_salida IS NOT NULL

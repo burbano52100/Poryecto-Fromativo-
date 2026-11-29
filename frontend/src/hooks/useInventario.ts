@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../lib/api';
 import { queryKeys } from './queryKeys';
 import type {
+  AvisoInventario,
   FiltrosKardex,
   Material,
   Merma,
@@ -16,6 +17,13 @@ export const useMateriales = () =>
   useQuery({
     queryKey: queryKeys.materiales,
     queryFn: async () => (await apiClient.get<Material[]>('/inventario/materiales')).data,
+  });
+
+/** Materiales vencidos, por vencer y en el mínimo o por debajo (ADR 034). */
+export const useAvisosInventario = () =>
+  useQuery({
+    queryKey: queryKeys.avisosInventario,
+    queryFn: async () => (await apiClient.get<AvisoInventario[]>('/inventario/avisos')).data,
   });
 
 export const useRecetas = () =>

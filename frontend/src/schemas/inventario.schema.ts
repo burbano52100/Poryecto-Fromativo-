@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /**
  * Validaciones de los formularios de inventario. Coinciden con las del backend:
- * stock y movimientos con hasta 2 decimales, ingredientes de receta con hasta 3.
+ * stock, movimientos e ingredientes de receta con hasta 3 decimales (ADR 034).
  */
 const decimales = (maximo: number) => (valor: number) => {
   const escalado = valor * 10 ** maximo;
@@ -36,24 +36,26 @@ export const materialSchema = z.object({
   expiry: z.string().optional(),
   stock: numero('Ingresa el stock inicial')
     .refine((n) => n >= 0, 'No puede ser negativo')
-    .refine(decimales(2), 'Máximo 2 decimales'),
-  stock_minimo: numero('Ingresa el stock mínimo').refine((n) => n >= 0, 'No puede ser negativo'),
+    .refine(decimales(3), 'Máximo 3 decimales'),
+  stock_minimo: numero('Ingresa el stock mínimo')
+    .refine((n) => n >= 0, 'No puede ser negativo')
+    .refine(decimales(3), 'Máximo 3 decimales'),
   costo_unitario: numero('Ingresa el costo unitario').refine((n) => n >= 0, 'No puede ser negativo'),
 });
 
 export const entradaSchema = z.object({
-  cantidad: cantidad(2),
+  cantidad: cantidad(3),
   costo_unitario: montoOpcional,
 });
 
 export const salidaSchema = z.object({
-  cantidad: cantidad(2),
+  cantidad: cantidad(3),
   concepto: z.string().trim().min(3, 'Indica el concepto (mínimo 3 caracteres)'),
 });
 
 export const mermaSchema = z.object({
   material_id: z.string().min(1, 'Selecciona el material'),
-  quantity: cantidad(2),
+  quantity: cantidad(3),
   reason: z.string().trim().min(3, 'Indica la razón (mínimo 3 caracteres)'),
 });
 

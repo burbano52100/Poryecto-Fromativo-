@@ -11,6 +11,7 @@ import { finalizarBeneficiosVencidos } from '../services/beneficios.service.js';
 import { descontarPorReceta, revertirDescuento } from '../services/descuentoReceta.service.js';
 import { registrarAuditoria } from '../services/auditoria.service.js';
 import { liberarReservasVencidas, MINUTOS_PARA_PAGAR } from '../services/pagoQr.service.js';
+import { esMenuDeDiaPasado, HOY_BOGOTA_SQL, MENSAJE_MENU_PASADO } from '../services/menus.service.js';
 
 // Se paga con el código QR (ADR 027). El instructor también puede fiar: el almuerzo se suma a su
 // cuenta del mes y no pasa por el QR (ADR 028). Sin forma_pago, QR.
@@ -214,6 +215,12 @@ export const reservarAlmuerzo = async (req: AuthenticatedRequest, res: Response,
         return res.status(409).json({ message: 'El cupo de almuerzos para este menú se encuentra agotado.' });
       }
 
+      // Un menú de un día pasado ya no se reserva (ADR 033), aunque el cierre automático no haya corrido
+      if (esMenuDeDiaPasado(targetMenu.fecha_texto)) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ message: MENSAJE_MENU_PASADO });
+      }
+
       if (targetMenu.estado !== 'activo') {
         await client.query('ROLLBACK');
         return res.status(400).json({
@@ -223,8 +230,8 @@ export const reservarAlmuerzo = async (req: AuthenticatedRequest, res: Response,
     } else {
       const activeMenuRes = await client.query(
         `SELECT *, TO_CHAR(fecha, 'YYYY-MM-DD') AS fecha_texto FROM menus_dia
-         WHERE estado = 'activo'
-         ORDER BY (fecha = (NOW() AT TIME ZONE 'America/Bogota')::date) DESC, fecha DESC, created_at DESC
+         WHERE estado = 'activo' AND fecha >= ${HOY_BOGOTA_SQL}
+         ORDER BY (fecha = ${HOY_BOGOTA_SQL}) DESC, fecha ASC, created_at DESC
          LIMIT 1
          FOR UPDATE;`
       );

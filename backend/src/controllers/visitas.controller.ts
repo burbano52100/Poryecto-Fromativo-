@@ -30,11 +30,13 @@ const COLUMNAS_VISITA = `v.id, v.institucion_nombre, v.responsable_nombre, v.can
   to_char(v.fecha_visita, 'YYYY-MM-DD') as fecha_visita,
   v.precio_unitario::float8 as precio_unitario, v.total_a_cobrar::float8 as total_a_cobrar,
   v.estado, v.metodo_pago, v.estado_pago, v.created_at,
-  v.fecha_hora_realizada, u.nombre as confirmada_por_nombre`;
+  v.fecha_hora_realizada, u.nombre as confirmada_por_nombre,
+  v.fecha_hora_cancelada, v.motivo_cancelacion, uc.nombre as cancelada_por_nombre`;
 
 const SELECT_VISITA = `SELECT ${COLUMNAS_VISITA}
   FROM visitas_institucionales v
-  LEFT JOIN usuarios u ON u.id = v.confirmada_por`;
+  LEFT JOIN usuarios u ON u.id = v.confirmada_por
+  LEFT JOIN usuarios uc ON uc.id = v.cancelada_por`;
 
 export const getVisitas = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
@@ -189,6 +191,63 @@ export const marcarVisitaRealizada = async (req: AuthenticatedRequest, res: Resp
           entidadId: id,
           antes: { estado: 'programada', institucion: anterior.institucion_nombre, fecha_visita: anterior.fecha_visita },
           despues: { estado: 'realizada', fecha_hora_realizada: actualizada.fecha_hora_realizada },
+        },
+        client
+      );
+      return actualizada;
+    });
+    return res.json(visita);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Máximo de caracteres del motivo de cancelación (igual al CHECK de la migración 022). */
+export const MAX_MOTIVO_CANCELACION = 300;
+
+const cancelacionSchema = z.object({
+  motivo: z
+    .string({ error: 'Escribe el motivo de la cancelación.' })
+    .trim()
+    .min(3, 'Escribe el motivo de la cancelación (mínimo 3 caracteres).')
+    .max(MAX_MOTIVO_CANCELACION, `El motivo no puede superar ${MAX_MOTIVO_CANCELACION} caracteres.`),
+});
+
+/**
+ * PATCH /api/visitas/:id/cancelar — body: { motivo }. programada → cancelada (ADR 032), de cualquier
+ * fecha: la institución puede avisar antes o el mismo día. Una realizada o ya cancelada responde 409.
+ * Guarda cuándo, quién y por qué; la visita cancelada no suma en las cifras del mes.
+ */
+export const cancelarVisita = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    const id = parseId(req.params.id, 'El identificador de la visita no es válido.');
+    const { motivo } = cancelacionSchema.parse(req.body ?? {});
+    const visita = await withTransaction(async (client) => {
+      const actual = await client.query(
+        `SELECT id, institucion_nombre, estado, to_char(fecha_visita, 'YYYY-MM-DD') AS fecha_visita
+         FROM visitas_institucionales WHERE id = $1 FOR UPDATE;`,
+        [id]
+      );
+      const anterior = actual.rows[0];
+      if (!anterior) throw new AppError('Visita no encontrada.', 404);
+      if (anterior.estado === 'cancelada') throw new AppError('La visita ya está cancelada.', 409);
+      if (anterior.estado === 'realizada') throw new AppError('La visita ya se realizó: no se puede cancelar.', 409);
+
+      await client.query(
+        `UPDATE visitas_institucionales
+         SET estado = 'cancelada', fecha_hora_cancelada = NOW(), cancelada_por = $2, motivo_cancelacion = $3, updated_at = NOW()
+         WHERE id = $1;`,
+        [id, req.user!.id, motivo]
+      );
+      const actualizada = (await client.query(`${SELECT_VISITA} WHERE v.id = $1;`, [id])).rows[0];
+      await registrarAuditoria(
+        {
+          usuario: req.user,
+          accion: 'cancelar',
+          entidad: 'visita',
+          entidadId: id,
+          antes: { estado: 'programada', institucion: anterior.institucion_nombre, fecha_visita: anterior.fecha_visita },
+          despues: { estado: 'cancelada', motivo, fecha_hora_cancelada: actualizada.fecha_hora_cancelada },
         },
         client
       );

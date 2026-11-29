@@ -127,9 +127,9 @@ describe('Inventario: stock y kardex', () => {
     const cero = await api('post', `/materiales/${mat.id}/salidas`, { cantidad: 0, concepto: 'Prueba' });
     assert.strictEqual(cero.status, 400);
 
-    const decimales = await api('post', `/materiales/${mat.id}/entradas`, { cantidad: 1.125 });
+    const decimales = await api('post', `/materiales/${mat.id}/entradas`, { cantidad: 1.1255 });
     assert.strictEqual(decimales.status, 400);
-    assert.match(decimales.body.message, /máximo 2 decimales/);
+    assert.match(decimales.body.message, /máximo 3 decimales/);
 
     const texto = await api('post', `/materiales/${mat.id}/entradas`, { cantidad: 'mucho' });
     assert.strictEqual(texto.status, 400);
@@ -171,7 +171,7 @@ describe('Inventario: stock y kardex', () => {
 });
 
 describe('Inventario: estado del material', () => {
-  it('calcula Bueno, Bajo, Crítico y Venciendo', async () => {
+  it('calcula Bueno, Bajo, Crítico, Venciendo y Vencido', async () => {
     const hoyRes = await pool.query("SELECT ((NOW() AT TIME ZONE 'America/Bogota')::date)::text AS hoy;");
     const hoy: string = hoyRes.rows[0].hoy;
     const dias = (n: number) => {
@@ -187,7 +187,8 @@ describe('Inventario: estado del material', () => {
       { stock: 5, stock_minimo: 10, expiry: dias(30), esperado: 'Crítico' },
       { stock: 50, stock_minimo: 10, expiry: dias(5), esperado: 'Venciendo' },
       { stock: 50, stock_minimo: 10, expiry: dias(6), esperado: 'Bueno' },
-      { stock: 50, stock_minimo: 10, expiry: dias(-1), esperado: 'Venciendo' },
+      { stock: 50, stock_minimo: 10, expiry: dias(-1), esperado: 'Vencido' },
+      { stock: 50, stock_minimo: 10, expiry: dias(0), esperado: 'Venciendo' },
       { stock: 1, stock_minimo: 10, expiry: dias(2), esperado: 'Venciendo' },
     ];
 
@@ -330,11 +331,13 @@ describe('Inventario: recetas', () => {
     assert.strictEqual(receta.rows[0].costo, 4500); // 0.3 * 15000
   });
 
-  it('una entrada con costo nuevo recalcula las recetas en la misma operación', async () => {
+  it('una entrada con costo nuevo promedia el costo y recalcula las recetas en la misma operación', async () => {
     const res = await api('post', `/materiales/${pollo.id}/entradas`, { cantidad: 2, costo_unitario: 16000 });
     assert.strictEqual(res.status, 201);
+    // Promedio ponderado (ADR 034): (10 kg × $15.000 + 2 kg × $16.000) ÷ 12 kg = $15.166,67
+    assert.strictEqual(res.body.material.costo, 15166.67);
     const receta = await pool.query('SELECT costo_produccion::float8 AS costo FROM recetas WHERE id = $1;', [recetaId]);
-    assert.strictEqual(receta.rows[0].costo, 4800); // 0.3 * 16000
+    assert.strictEqual(receta.rows[0].costo, 4550); // 0.3 * 15166.67
   });
 
   it('DELETE responde 409 si una receta activa usa el material', async () => {

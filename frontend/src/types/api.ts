@@ -541,7 +541,23 @@ export interface Sugerencia {
 }
 
 // ---------------------------------------------------------------- Inventario
-export type EstadoMaterial = 'Bueno' | 'Bajo' | 'Crítico' | 'Venciendo';
+export type EstadoMaterial = 'Bueno' | 'Bajo' | 'Crítico' | 'Venciendo' | 'Vencido';
+
+/** GET /api/inventario/avisos (ADR 034): lo que necesita atención en la bodega ahora. */
+export type TipoAvisoInventario = 'vencido' | 'por_vencer' | 'bajo_minimo';
+
+export interface AvisoInventario {
+  tipo: TipoAvisoInventario;
+  material_id: string;
+  material: string;
+  unidad: string;
+  stock: number;
+  stock_minimo: number;
+  /** YYYY-MM-DD, solo en vencido y por_vencer. */
+  fecha_vencimiento: string | null;
+  /** Días para vencer (negativo si ya venció), solo en vencido y por_vencer. */
+  dias: number | null;
+}
 
 export interface Material {
   id: string;
@@ -610,6 +626,10 @@ export interface MovimientoKardex {
   cantidad_entrada: number | null;
   cantidad_salida: number | null;
   saldo: number;
+  /** Entradas: costo de cada unidad comprada (ADR 034). null en movimientos anteriores a la migración 023. */
+  costo_unitario?: number | null;
+  /** Costo del material después del movimiento (promedio ponderado). */
+  costo_promedio?: number | null;
   entry: string;
   exit: string;
 }

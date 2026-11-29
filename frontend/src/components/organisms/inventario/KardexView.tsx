@@ -8,6 +8,7 @@ import { ListSkeleton } from '../../molecules/ListSkeleton';
 import { SectionCard } from '../../molecules/SectionCard';
 import { SelectField } from '../../molecules/SelectField';
 import { useKardex, useMateriales } from '../../../hooks/useInventario';
+import { pesos } from '../../../lib/formato';
 import type { FiltrosKardex, TipoKardex } from '../../../types/api';
 
 const COLOR_TIPO: Record<TipoKardex, 'success' | 'warning' | 'danger' | 'accent'> = {
@@ -82,6 +83,7 @@ export const KardexView = () => {
                   <Table.Column>Responsable</Table.Column>
                   <Table.Column>Entrada</Table.Column>
                   <Table.Column>Salida</Table.Column>
+                  <Table.Column className="text-right">Costo</Table.Column>
                   <Table.Column className="text-right">Saldo</Table.Column>
                 </Table.Header>
                 <Table.Body renderEmptyState={() => <EmptyMessage>No hay movimientos con estos filtros.</EmptyMessage>}>
@@ -98,6 +100,19 @@ export const KardexView = () => {
                       <Table.Cell>{mov.responsible}</Table.Cell>
                       <Table.Cell className="whitespace-nowrap font-medium tabular-nums text-success">{mov.entry}</Table.Cell>
                       <Table.Cell className="whitespace-nowrap font-medium tabular-nums text-danger">{mov.exit}</Table.Cell>
+                      <Table.Cell className="whitespace-nowrap text-right text-xs tabular-nums">
+                        {/* Entradas: lo que costó la compra y el promedio que quedó (ADR 034) */}
+                        {mov.tipo === 'entrada' && mov.costo_unitario != null ? (
+                          <>
+                            <span className="block text-foreground">{pesos(mov.costo_unitario)}</span>
+                            {mov.costo_promedio != null && mov.costo_promedio !== mov.costo_unitario && (
+                              <span className="block text-muted">Promedio {pesos(mov.costo_promedio)}</span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </Table.Cell>
                       <Table.Cell className="whitespace-nowrap text-right font-medium tabular-nums text-foreground">
                         {mov.saldo} {mov.unidad}
                       </Table.Cell>

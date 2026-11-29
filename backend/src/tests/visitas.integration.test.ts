@@ -222,3 +222,72 @@ describe('Marcar la visita como realizada', () => {
     assert.deepStrictEqual(fila.rows[0], { p: 7000, t: 14000 });
   });
 });
+
+describe('Cancelar una visita (ADR 032)', () => {
+  const cancelar = (id: string, body: object = { motivo: 'El colegio cambió la fecha' }, token = encargado.token) =>
+    api('patch', `/${id}/cancelar`, token).send(body);
+
+  it('pasa de programada a cancelada con el motivo, quién y cuándo, y queda en la auditoría', async () => {
+    const creada = await api('post', '').send({ ...visitaValida, institucionNombre: 'Colegio Cancela' });
+    const res = await cancelar(creada.body.id, { motivo: '  El colegio cambió la fecha  ' });
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    assert.strictEqual(res.body.estado, 'cancelada');
+    assert.strictEqual(res.body.motivo_cancelacion, 'El colegio cambió la fecha');
+    assert.strictEqual(res.body.cancelada_por_nombre, 'Encargado Visitas');
+    assert.ok(res.body.fecha_hora_cancelada);
+
+    const auditoria = await pool.query("SELECT datos_antes, datos_despues FROM auditoria WHERE accion = 'cancelar' AND entidad_id = $1;", [
+      creada.body.id,
+    ]);
+    assert.strictEqual(auditoria.rows[0].datos_antes.estado, 'programada');
+    assert.strictEqual(auditoria.rows[0].datos_despues.motivo, 'El colegio cambió la fecha');
+  });
+
+  it('exige el motivo (mínimo 3 y máximo 300 caracteres)', async () => {
+    const creada = await api('post', '').send(visitaValida);
+    assert.strictEqual((await cancelar(creada.body.id, {})).status, 400);
+    assert.strictEqual((await cancelar(creada.body.id, { motivo: '  no ' })).status, 400);
+    assert.strictEqual((await cancelar(creada.body.id, { motivo: 'x'.repeat(301) })).status, 400);
+    const sigue = await pool.query('SELECT estado FROM visitas_institucionales WHERE id = $1;', [creada.body.id]);
+    assert.strictEqual(sigue.rows[0].estado, 'programada');
+  });
+
+  it('una visita realizada o ya cancelada no se cancela (409); una cancelada tampoco se marca realizada', async () => {
+    const hoy = await api('post', '').send({ ...visitaValida, fecha_visita: fechaRelativa(0) });
+    assert.strictEqual((await api('patch', `/${hoy.body.id}/realizada`)).status, 200);
+    const realizada = await cancelar(hoy.body.id);
+    assert.strictEqual(realizada.status, 409);
+    assert.match(realizada.body.message, /ya se realizó/);
+
+    const otra = await api('post', '').send({ ...visitaValida, fecha_visita: fechaRelativa(0) });
+    assert.strictEqual((await cancelar(otra.body.id)).status, 200);
+    const otraVez = await cancelar(otra.body.id);
+    assert.strictEqual(otraVez.status, 409);
+    assert.match(otraVez.body.message, /ya está cancelada/);
+    assert.strictEqual((await api('patch', `/${otra.body.id}/realizada`)).status, 409);
+  });
+
+  it('solo el encargado cancela (403) y valida el id', async () => {
+    const creada = await api('post', '').send(visitaValida);
+    assert.strictEqual((await cancelar(creada.body.id, undefined, aprendiz.token)).status, 403);
+    assert.strictEqual((await cancelar('no-es-uuid')).status, 400);
+    assert.strictEqual((await cancelar('00000000-0000-0000-0000-000000000000')).status, 404);
+  });
+
+  it('la visita cancelada no cuenta como pendiente ni en las cifras del mes', async () => {
+    await pool.query('DELETE FROM visitas_institucionales;');
+    const creada = await api('post', '').send({ ...visitaValida, fecha_visita: fechaRelativa(0) });
+    await cancelar(creada.body.id);
+    const kpi = await api('get', '/kpi');
+    assert.strictEqual(kpi.body.programadasPendientes, 0);
+    assert.strictEqual(kpi.body.totalVisitasMes, 0);
+  });
+
+  it('la base rechaza un motivo vacío', async () => {
+    const creada = await api('post', '').send(visitaValida);
+    await assert.rejects(
+      pool.query("UPDATE visitas_institucionales SET motivo_cancelacion = '   ' WHERE id = $1;", [creada.body.id]),
+      /chk_visita_motivo_cancelacion/
+    );
+  });
+});

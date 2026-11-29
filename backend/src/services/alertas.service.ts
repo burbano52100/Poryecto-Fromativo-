@@ -7,7 +7,11 @@ export type TipoAlerta =
   | 'menu_sin_receta'
   | 'beneficio_finalizado'
   | 'beneficiario_inactivo'
-  | 'cupo_liberado';
+  | 'cupo_liberado'
+  // Inventario (ADR 034)
+  | 'stock_bajo'
+  | 'material_por_vencer'
+  | 'material_vencido';
 
 type Queryable = Pick<pg.PoolClient, 'query'>;
 

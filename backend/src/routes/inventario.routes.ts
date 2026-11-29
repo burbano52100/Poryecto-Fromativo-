@@ -12,6 +12,7 @@ import {
   getKardex,
   getMermas,
   addMerma,
+  getAvisosInventario,
 } from '../controllers/inventario.controller.js';
 import { authenticateToken } from '../middleware/auth.middleware.js';
 import { requireRole } from '../middleware/role.middleware.js';
@@ -22,6 +23,7 @@ router.use(authenticateToken);
 router.use(requireRole('encargado'));
 
 router.get('/materiales', getMateriales);
+router.get('/avisos', getAvisosInventario);
 router.post('/materiales', addMaterial);
 router.patch('/materiales/:id', updateMaterial);
 router.delete('/materiales/:id', deleteMaterial);

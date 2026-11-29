@@ -10,6 +10,7 @@ import { parseId } from '../utils/validacion.js';
 import { withTransaction } from '../services/inventario.service.js';
 import { registrarAuditoria } from '../services/auditoria.service.js';
 import { liberarReservasVencidas } from '../services/pagoQr.service.js';
+import { cerrarMenusPasados, esMenuDeDiaPasado, HOY_BOGOTA_SQL, MENSAJE_MENU_PASADO } from '../services/menus.service.js';
 
 const menuSchema = z.object({
   nombre: z.string().min(3, 'El nombre debe tener al menos 3 caracteres'),
@@ -40,15 +41,17 @@ const COLUMNAS_MENU = `m.id, TO_CHAR(m.fecha, 'YYYY-MM-DD') as fecha, m.nombre, 
 
 export const getActiveMenu = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
-    // 1. Buscar menú activo priorizando el menú programado para hoy en zona horaria Bogotá
+    // 1. Buscar menú activo priorizando el de hoy en Colombia. Un menú de un día pasado nunca se
+    //    ofrece (ADR 033): se cierra, y la consulta lo excluye por si el cierre aún no ha corrido.
+    await cerrarMenusPasados();
     const result = await query(
       `SELECT id, TO_CHAR(fecha, 'YYYY-MM-DD') as fecha, nombre, descripcion,
               precio_aprendiz::float8 as precio_aprendiz,
               ${SQL_PRECIO_INSTRUCTOR}::float8 as precio_instructor,
               cantidad_disponible, cantidad_vendida, imagen_url, estado
        FROM menus_dia
-       WHERE estado = 'activo'
-       ORDER BY (fecha = (NOW() AT TIME ZONE 'America/Bogota')::date) DESC, fecha DESC, created_at DESC
+       WHERE estado = 'activo' AND fecha >= ${HOY_BOGOTA_SQL}
+       ORDER BY (fecha = ${HOY_BOGOTA_SQL}) DESC, fecha ASC, created_at DESC
        LIMIT 1;`
     );
 
@@ -163,6 +166,7 @@ export const getActiveMenu = async (req: AuthenticatedRequest, res: Response, ne
 
 export const getAllMenus = async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
+    await cerrarMenusPasados();
     const result = await query(
       `SELECT ${COLUMNAS_MENU}
        FROM menus_dia m
@@ -192,6 +196,9 @@ export const createMenu = async (req: AuthenticatedRequest, res: Response, next:
     };
 
     const data = menuSchema.parse(body);
+    if (esMenuDeDiaPasado(data.fecha) && (data.estado === 'activo' || data.estado === 'agotado')) {
+      throw new AppError('No se puede publicar un menú para un día que ya pasó.', 400);
+    }
 
     const menu = await withTransaction(async (client) => {
       if (data.receta_id) {
@@ -270,6 +277,11 @@ export const updateMenuStatus = async (req: AuthenticatedRequest, res: Response,
     const menu = await withTransaction(async (client) => {
       const anterior = await client.query('SELECT * FROM menus_dia WHERE id = $1 FOR UPDATE;', [id]);
       if (!anterior.rows[0]) throw new AppError('Menú no encontrado.', 404);
+      // Un menú de un día pasado queda cerrado (ADR 033): no vuelve a 'activo' ni a 'agotado'
+      const fechaRes = await client.query("SELECT TO_CHAR(fecha, 'YYYY-MM-DD') AS fecha FROM menus_dia WHERE id = $1;", [id]);
+      if (esMenuDeDiaPasado(fechaRes.rows[0].fecha) && (estado === 'activo' || estado === 'agotado')) {
+        throw new AppError(MENSAJE_MENU_PASADO, 409);
+      }
       const updateRes = await client.query('UPDATE menus_dia SET estado = $1 WHERE id = $2 RETURNING *;', [estado, id]);
       await registrarAuditoria(
         {

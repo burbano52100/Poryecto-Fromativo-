@@ -40,7 +40,7 @@ export interface ResultadoDescuento {
 }
 
 /**
- * El stock tiene 2 decimales (NUMERIC(12,2)): lo descontado se redondea a 2 decimales para que la
+ * El stock tiene 3 decimales (NUMERIC(12,3), ADR 034): lo descontado se redondea a 3 decimales para que la
  * salida del kardex sea exactamente lo que bajó el stock y la reversa lo devuelva sin diferencias.
  */
 const redondearStock = (valor: number) => Math.round((valor + Number.EPSILON) * 10 ** DECIMALES_STOCK) / 10 ** DECIMALES_STOCK;

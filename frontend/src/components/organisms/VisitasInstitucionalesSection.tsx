@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Chip, Table, toast } from '@heroui/react';
+import { CalendarX2, CheckCircle2 } from 'lucide-react';
 import { apiClient } from '../../lib/api';
 import { filtrarNumero } from '../../lib/numeros';
-import { fechaCorta } from '../../lib/formato';
+import { fechaCorta, hoyBogota } from '../../lib/formato';
 import {
   MAX_NOMBRE_VISITA,
   nombresVisitaSchema,
@@ -14,6 +15,9 @@ import { Button } from '../atoms/Button';
 import { FranjaCifras } from '../molecules/FranjaCifras';
 import { EmptyMessage } from '../molecules/EmptyMessage';
 import { FormField } from '../molecules/FormField';
+import { FormModal } from '../molecules/FormModal';
+import { TextAreaField } from '../molecules/TextAreaField';
+import { ConfirmDialog } from '../molecules/ConfirmDialog';
 import { ListSkeleton } from '../molecules/ListSkeleton';
 import { SectionCard } from '../molecules/SectionCard';
 
@@ -26,11 +30,30 @@ interface Visita {
   fecha_visita: string;
   precio_unitario: number;
   total_a_cobrar: number;
-  estado: string;
+  estado: EstadoVisita;
   metodo_pago: string;
   estado_pago: string;
   created_at: string;
+  /** Cancelación (ADR 032): solo en las canceladas. */
+  motivo_cancelacion?: string | null;
 }
+
+type EstadoVisita = 'programada' | 'realizada' | 'cancelada';
+
+const ESTADO_VISITA: Record<EstadoVisita, { texto: string; color: 'warning' | 'success' | 'default' }> = {
+  programada: { texto: 'Programada', color: 'warning' },
+  realizada: { texto: 'Realizada', color: 'success' },
+  cancelada: { texto: 'Cancelada', color: 'default' },
+};
+
+/** Máximo del motivo de cancelación (igual al backend y a la migración 022). */
+const MAX_MOTIVO_CANCELACION = 300;
+
+/** Mensaje del backend (400/409) o uno genérico. */
+const mensajeApi = (error: unknown, porDefecto: string): string => {
+  const respuesta = (error as { response?: { data?: { message?: string } } })?.response;
+  return respuesta?.data?.message ?? porDefecto;
+};
 
 interface VisitasKpi {
   totalVisitasMes: number;
@@ -62,6 +85,50 @@ export function VisitasInstitucionalesSection() {
     queryKey: ['visitas'],
     queryFn: async () => (await apiClient.get<Visita[]>('/visitas')).data,
   });
+
+  const [aRealizar, setARealizar] = useState<Visita | null>(null);
+  const [aCancelar, setACancelar] = useState<Visita | null>(null);
+  const [motivo, setMotivo] = useState('');
+  const [errorMotivo, setErrorMotivo] = useState<string | null>(null);
+
+  const refrescar = () => queryClient.invalidateQueries({ queryKey: ['visitas'] });
+
+  const cerrarCancelacion = () => {
+    setACancelar(null);
+    setMotivo('');
+    setErrorMotivo(null);
+  };
+
+  const realizarMutation = useMutation({
+    mutationFn: async (id: string) => (await apiClient.patch<Visita>(`/visitas/${id}/realizada`)).data,
+    onSuccess: (visita) => {
+      refrescar();
+      toast.success(`Visita de ${visita.institucion_nombre} marcada como realizada`);
+    },
+    onError: (error) => toast.danger(mensajeApi(error, 'No se pudo marcar la visita')),
+    onSettled: () => setARealizar(null),
+  });
+
+  const cancelarMutation = useMutation({
+    mutationFn: async ({ id, motivo }: { id: string; motivo: string }) =>
+      (await apiClient.patch<Visita>(`/visitas/${id}/cancelar`, { motivo })).data,
+    onSuccess: (visita) => {
+      refrescar();
+      toast.success(`Visita de ${visita.institucion_nombre} cancelada`);
+      cerrarCancelacion();
+    },
+    onError: (error) => setErrorMotivo(mensajeApi(error, 'No se pudo cancelar la visita')),
+  });
+
+  const confirmarCancelacion = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const texto = motivo.trim();
+    if (texto.length < 3) {
+      setErrorMotivo('Escribe el motivo de la cancelación (mínimo 3 caracteres)');
+      return;
+    }
+    if (aCancelar) cancelarMutation.mutate({ id: aCancelar.id, motivo: texto });
+  };
 
   const kpiQuery = useQuery({
     queryKey: ['visitas', 'kpi'],
@@ -205,7 +272,7 @@ export function VisitasInstitucionalesSection() {
           ) : (
             <Table variant="secondary">
               <Table.ScrollContainer>
-                <Table.Content aria-label="Visitas registradas" className="min-w-[620px]">
+                <Table.Content aria-label="Visitas registradas" className="min-w-[760px]">
                   <Table.Header>
                     <Table.Column isRowHeader>Institución</Table.Column>
                     <Table.Column>Responsable</Table.Column>
@@ -213,6 +280,7 @@ export function VisitasInstitucionalesSection() {
                     <Table.Column>Fecha</Table.Column>
                     <Table.Column>Total</Table.Column>
                     <Table.Column>Estado</Table.Column>
+                    <Table.Column className="text-right">Acciones</Table.Column>
                   </Table.Header>
                   <Table.Body
                     renderEmptyState={() => <EmptyMessage>Aún no hay visitas institucionales registradas.</EmptyMessage>}
@@ -225,9 +293,40 @@ export function VisitasInstitucionalesSection() {
                         <Table.Cell>{fechaCorta(visita.fecha_visita)}</Table.Cell>
                         <Table.Cell className="tabular-nums">{currencyFormatter.format(visita.total_a_cobrar)}</Table.Cell>
                         <Table.Cell>
-                          <Chip size="sm" variant="soft" color="warning" className="capitalize">
-                            {visita.estado}
+                          <Chip size="sm" variant="soft" color={ESTADO_VISITA[visita.estado]?.color ?? 'default'}>
+                            {ESTADO_VISITA[visita.estado]?.texto ?? visita.estado}
                           </Chip>
+                          {visita.estado === 'cancelada' && visita.motivo_cancelacion && (
+                            <span className="mt-1 block max-w-[220px] text-xs text-muted">{visita.motivo_cancelacion}</span>
+                          )}
+                        </Table.Cell>
+                        <Table.Cell>
+                          {visita.estado === 'programada' ? (
+                            <div className="flex justify-end gap-1">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                aria-label={`Marcar realizada la visita de ${visita.institucion_nombre}`}
+                                // Solo el día de la visita o después (el backend también lo valida)
+                                isDisabled={visita.fecha_visita > hoyBogota()}
+                                onPress={() => setARealizar(visita)}
+                              >
+                                <CheckCircle2 />
+                                Realizada
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="danger-soft"
+                                aria-label={`Cancelar la visita de ${visita.institucion_nombre}`}
+                                onPress={() => setACancelar(visita)}
+                              >
+                                <CalendarX2 />
+                                Cancelar
+                              </Button>
+                            </div>
+                          ) : (
+                            <span className="block text-right text-xs text-muted">—</span>
+                          )}
                         </Table.Cell>
                       </Table.Row>
                     ))}
@@ -238,6 +337,55 @@ export function VisitasInstitucionalesSection() {
           )}
         </SectionCard>
       </div>
+
+      <ConfirmDialog
+        abierto={aRealizar !== null}
+        titulo="Marcar visita como realizada"
+        icono={<CheckCircle2 className="size-5" />}
+        textoConfirmar="Sí, se realizó"
+        cargando={realizarMutation.isPending}
+        onCancelar={() => setARealizar(null)}
+        onConfirmar={() => aRealizar && realizarMutation.mutate(aRealizar.id)}
+      >
+        <p>
+          ¿<span className="font-medium text-foreground">{aRealizar?.institucion_nombre}</span> ya almorzó en el comedor? La
+          visita pasa a las cifras del mes.
+        </p>
+      </ConfirmDialog>
+
+      <FormModal
+        abierto={aCancelar !== null}
+        titulo="Cancelar visita"
+        descripcion={aCancelar ? `${aCancelar.institucion_nombre} · ${fechaCorta(aCancelar.fecha_visita)}` : undefined}
+        onCerrar={() => {
+          if (!cancelarMutation.isPending) cerrarCancelacion();
+        }}
+      >
+        <form onSubmit={confirmarCancelacion} noValidate className="flex flex-col gap-4">
+          <TextAreaField
+            label="Motivo de la cancelación"
+            required
+            rows={3}
+            maxLength={MAX_MOTIVO_CANCELACION}
+            placeholder="Ej: el colegio cambió la fecha de la salida"
+            description="Queda guardado en la visita y en la auditoría"
+            value={motivo}
+            error={errorMotivo ?? undefined}
+            onChange={(e) => {
+              setMotivo(e.target.value);
+              setErrorMotivo(null);
+            }}
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="tertiary" onPress={cerrarCancelacion} isDisabled={cancelarMutation.isPending}>
+              Volver
+            </Button>
+            <Button type="submit" variant="danger" isPending={cancelarMutation.isPending}>
+              Cancelar visita
+            </Button>
+          </div>
+        </form>
+      </FormModal>
 
       <FranjaCifras
         etiqueta="Visitas de este mes"

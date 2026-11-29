@@ -93,13 +93,13 @@ describe('Descuento por cada almuerzo vendido', () => {
     const res = await request(app).post('/api/consumos/reservar').set(auth(aprendiz)).send({});
     assert.strictEqual(res.status, 201, JSON.stringify(res.body));
 
-    assert.strictEqual(await stock(arroz), 9.87); // 0.125 kg se descuenta como 0.13 (el stock tiene 2 decimales)
+    assert.strictEqual(await stock(arroz), 9.875); // 0.125 kg se descuenta completo: el stock tiene 3 decimales (ADR 034)
     assert.strictEqual(await stock(pollo), 4.8);
     const kardex = await kardexDe(res.body.id);
     assert.deepStrictEqual(
       kardex.map((k) => [k.nombre, k.tipo, k.referencia_tipo, k.salida, k.saldo]),
       [
-        ['Arroz', 'salida', 'venta', 0.13, 9.87],
+        ['Arroz', 'salida', 'venta', 0.125, 9.875],
         ['Pollo', 'salida', 'venta', 0.2, 4.8],
       ]
     );
@@ -121,7 +121,7 @@ describe('Descuento por cada almuerzo vendido', () => {
     assert.deepStrictEqual(
       kardex.filter((k) => k.tipo === 'entrada').map((k) => [k.nombre, k.referencia_tipo, k.entrada]),
       [
-        ['Arroz', 'venta_reversa', 0.13],
+        ['Arroz', 'venta_reversa', 0.125],
         ['Pollo', 'venta_reversa', 0.2],
       ]
     );

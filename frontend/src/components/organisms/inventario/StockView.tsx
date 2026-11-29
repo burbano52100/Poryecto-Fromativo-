@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { useWatch } from 'react-hook-form';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowDownCircle, ArrowUpCircle, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, Plus, Trash2 } from 'lucide-react';
 import { Button as HeroButton, Chip, Meter, Table, Tooltip, toast } from '@heroui/react';
 import { Button } from '../../atoms/Button';
 import { EmptyMessage } from '../../molecules/EmptyMessage';
@@ -14,6 +15,7 @@ import { FormModal } from '../../molecules/FormModal';
 import { ConfirmDialog } from '../../molecules/ConfirmDialog';
 import { ErrorAlert } from '../../molecules/ErrorAlert';
 import {
+  useAvisosInventario,
   useCrearMaterial,
   useEliminarMaterial,
   useMateriales,
@@ -33,16 +35,73 @@ import {
 } from '../../../schemas/inventario.schema';
 import { pesos } from '../../../lib/formato';
 import { soloNumeros } from '../../../lib/numeros';
-import type { EstadoMaterial, Material } from '../../../types/api';
+import { fechaCorta } from '../../../lib/formato';
+import type { AvisoInventario, EstadoMaterial, Material } from '../../../types/api';
 
 const COLOR_ESTADO: Record<EstadoMaterial, 'success' | 'warning' | 'danger'> = {
   Bueno: 'success',
   Bajo: 'warning',
   Crítico: 'danger',
-  Venciendo: 'danger',
+  Venciendo: 'warning',
+  Vencido: 'danger',
 };
 
-const ESTADOS: EstadoMaterial[] = ['Bueno', 'Bajo', 'Crítico', 'Venciendo'];
+const ESTADOS: EstadoMaterial[] = ['Bueno', 'Bajo', 'Crítico', 'Venciendo', 'Vencido'];
+
+/**
+ * Mismo cálculo del backend (ADR 034): (stock × costo actual + cantidad × costo de la compra) ÷
+ * (stock + cantidad). Solo para mostrar el resultado antes de guardar.
+ */
+const costoPromedio = (stock: number, costo: number, cantidad: number, costoCompra: number): number =>
+  stock <= 0 ? costoCompra : (stock * costo + cantidad * costoCompra) / (stock + cantidad);
+
+const textoAviso = (aviso: AvisoInventario): string => {
+  const cantidad = `${aviso.stock} ${aviso.unidad}`;
+  if (aviso.tipo === 'vencido') {
+    return `Venció el ${fechaCorta(aviso.fecha_vencimiento ?? '')} y quedan ${cantidad}. Retíralo y regístralo como merma`;
+  }
+  if (aviso.tipo === 'por_vencer') {
+    const cuando = aviso.dias === 0 ? 'hoy' : aviso.dias === 1 ? 'mañana' : `en ${aviso.dias} días`;
+    return `Vence ${cuando} (${fechaCorta(aviso.fecha_vencimiento ?? '')}). Quedan ${cantidad}`;
+  }
+  return `Quedan ${cantidad}; el mínimo es ${aviso.stock_minimo} ${aviso.unidad}`;
+};
+
+const ETIQUETA_AVISO: Record<AvisoInventario['tipo'], { texto: string; color: 'danger' | 'warning' }> = {
+  vencido: { texto: 'Vencido', color: 'danger' },
+  por_vencer: { texto: 'Por vencer', color: 'warning' },
+  bajo_minimo: { texto: 'Bajo el mínimo', color: 'warning' },
+};
+
+/** Lo que necesita atención en la bodega: va arriba de la tabla y solo aparece si hay algo. */
+const AvisosInventario = () => {
+  const { data: avisos = [] } = useAvisosInventario();
+  if (avisos.length === 0) return null;
+  return (
+    <SectionCard
+      principal
+      titulo={
+        <span className="flex items-center gap-2">
+          <AlertTriangle className="size-4 text-warning" />
+          Necesita atención
+        </span>
+      }
+      descripcion={avisos.length === 1 ? '1 material para revisar' : `${avisos.length} materiales para revisar`}
+    >
+      <ul className="flex flex-col divide-y divide-border">
+        {avisos.map((aviso) => (
+          <li key={`${aviso.tipo}-${aviso.material_id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 first:pt-0 last:pb-0">
+            <Chip size="sm" variant="soft" color={ETIQUETA_AVISO[aviso.tipo].color}>
+              {ETIQUETA_AVISO[aviso.tipo].texto}
+            </Chip>
+            <span className="font-medium text-foreground">{aviso.material}</span>
+            <span className="text-sm text-muted">{textoAviso(aviso)}</span>
+          </li>
+        ))}
+      </ul>
+    </SectionCard>
+  );
+};
 
 /** Botón de icono con tooltip para las acciones de cada fila. */
 const Accion = ({
@@ -121,11 +180,19 @@ const FormularioEntrada = ({ material, onListo }: { material: Material; onListo:
   const {
     register,
     handleSubmit,
+    control,
     formState: { errors },
   } = useForm<EntradaForm, unknown, EntradaData>({
     resolver: zodResolver(entradaSchema),
     defaultValues: { cantidad: '', costo_unitario: '' },
   });
+  const [cantidadTexto, costoTexto] = useWatch({ control, name: ['cantidad', 'costo_unitario'] });
+  const cantidad = Number(cantidadTexto);
+  const costoCompra = Number(costoTexto);
+  const promedio =
+    cantidadTexto && costoTexto && cantidad > 0 && costoCompra >= 0
+      ? costoPromedio(Number(material.stock), Number(material.costo), cantidad, costoCompra)
+      : null;
 
   const onSubmit = handleSubmit((data) => entrada.mutate({ id: material.id, ...data }, { onSuccess: onListo }));
 
@@ -140,11 +207,18 @@ const FormularioEntrada = ({ material, onListo }: { material: Material; onListo:
       {entrada.isError && <ErrorAlert error={entrada.error} titulo="No se pudo registrar la entrada" />}
       <FormField label={`Cantidad (${material.unit})`} required error={errors.cantidad?.message} {...soloNumeros(register('cantidad'))} />
       <FormField
-        label="Nuevo costo unitario"
+        label={`Costo de esta compra por ${material.unit}`}
         placeholder={`Actual: ${pesos(material.costo)}`}
+        description="Opcional. El costo del material queda en el promedio entre lo que había y lo que entra"
         error={errors.costo_unitario?.message}
         {...soloNumeros(register('costo_unitario'))}
       />
+      {promedio !== null && (
+        <p className="text-sm text-muted">
+          El costo pasará de <span className="font-medium tabular-nums text-foreground">{pesos(material.costo)}</span> a{' '}
+          <span className="font-medium tabular-nums text-foreground">{pesos(promedio)}</span> por {material.unit}
+        </p>
+      )}
       <Button type="submit" isPending={entrada.isPending} className="self-end">
         Registrar Entrada
       </Button>
@@ -205,184 +279,187 @@ export const StockView = () => {
   );
 
   return (
-    <SectionCard
-      titulo="Control de stock"
-      descripcion="Materias primas e insumos del comedor"
-      acciones={
-        <Button onPress={() => setCreando(true)}>
-          <Plus />
-          Agregar Material
-        </Button>
-      }
-    >
-      {eliminar.isError && (
-        <ErrorAlert error={eliminar.error} titulo="No se pudo eliminar el material" onCerrar={() => eliminar.reset()} />
-      )}
-
-      <div className="flex flex-wrap items-center gap-3">
-        <SearchInput
-          label="Buscar material"
-          placeholder="Buscar por nombre o código"
-          value={busqueda}
-          onChange={setBusqueda}
-          className="min-w-[200px] flex-1"
-        />
-        <SelectField
-          label="Filtrar por estado"
-          ocultarLabel
-          className="w-48"
-          value={filtroEstado}
-          onChange={(v) => setFiltroEstado((v || 'todos') as EstadoMaterial | 'todos')}
-          opciones={[{ id: 'todos', label: 'Todos los estados' }, ...ESTADOS.map((e) => ({ id: e, label: e }))]}
-        />
-      </div>
-
-      {isPending ? (
-        <ListSkeleton label="Cargando inventario..." forma="tabla" />
-      ) : isError ? (
-        <ErrorAlert error={error} titulo="No se pudo cargar el inventario" onReintentar={() => refetch()} />
-      ) : (
-        <Table variant="secondary">
-          <Table.ScrollContainer>
-            <Table.Content aria-label="Materiales del inventario" className="min-w-[820px]">
-              <Table.Header>
-                <Table.Column>Código</Table.Column>
-                <Table.Column isRowHeader>Artículo</Table.Column>
-                <Table.Column>Categoría</Table.Column>
-                <Table.Column>Vencimiento</Table.Column>
-                <Table.Column className="text-right">Stock</Table.Column>
-                <Table.Column>Estado</Table.Column>
-                <Table.Column className="text-right">Acciones</Table.Column>
-              </Table.Header>
-              <Table.Body renderEmptyState={() => <EmptyMessage>No hay materiales que coincidan.</EmptyMessage>}>
-                {filtrados.map((m) => (
-                  <Table.Row key={m.id} id={m.id}>
-                    <Table.Cell className="font-mono text-xs text-muted">{m.code}</Table.Cell>
-                    <Table.Cell>
-                      <span className="font-medium text-foreground">{m.name}</span>
-                      <span className="block text-xs text-muted">
-                        Mín. {m.stock_minimo} {m.unit} · {pesos(m.costo)}/{m.unit}
-                      </span>
-                    </Table.Cell>
-                    <Table.Cell>{m.category ?? '—'}</Table.Cell>
-                    <Table.Cell className="text-xs">{m.expiry ?? '—'}</Table.Cell>
-                    <Table.Cell>
-                      <div className="ml-auto flex w-28 flex-col items-end gap-1">
-                        <span className="whitespace-nowrap font-medium tabular-nums text-foreground">
-                          {m.stock} {m.unit}
-                        </span>
-                        {/* Nivel frente al mínimo: lleno al doble del stock mínimo */}
-                        <Meter
-                          aria-label={`Nivel de stock de ${m.name}`}
-                          size="sm"
-                          className="w-full"
-                          value={Number(m.stock)}
-                          maxValue={Math.max(Number(m.stock_minimo) * 2, Number(m.stock), 1)}
-                          color={COLOR_ESTADO[m.estado]}
-                        >
-                          <Meter.Track>
-                            <Meter.Fill />
-                          </Meter.Track>
-                        </Meter>
-                      </div>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Chip size="sm" variant="soft" color={COLOR_ESTADO[m.estado]}>
-                        {m.estado}
-                      </Chip>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <div className="flex justify-end gap-1">
-                        <Accion
-                          etiqueta={`Registrar entrada de ${m.name}`}
-                          ayuda="Registrar entrada"
-                          className="text-success"
-                          onPress={() => setMovimiento({ tipo: 'entrada', material: m })}
-                        >
-                          <ArrowDownCircle />
-                        </Accion>
-                        <Accion
-                          etiqueta={`Registrar salida de ${m.name}`}
-                          ayuda="Registrar salida"
-                          className="text-warning"
-                          onPress={() => setMovimiento({ tipo: 'salida', material: m })}
-                        >
-                          <ArrowUpCircle />
-                        </Accion>
-                        <Accion
-                          etiqueta={`Eliminar ${m.name}`}
-                          ayuda="Eliminar material"
-                          className="text-danger"
-                          onPress={() => setAEliminar(m)}
-                        >
-                          <Trash2 />
-                        </Accion>
-                      </div>
-                    </Table.Cell>
-                  </Table.Row>
-                ))}
-              </Table.Body>
-            </Table.Content>
-          </Table.ScrollContainer>
-        </Table>
-      )}
-
-      <FormModal abierto={creando} titulo="Agregar nuevo material" onCerrar={() => setCreando(false)} ancho="lg">
-        <FormularioMaterial
-          categorias={categorias}
-          onListo={(nombre) => {
-            setCreando(false);
-            mostrarAviso(`Material ${nombre} agregado. Su stock inicial quedó en el Kardex.`);
-          }}
-        />
-      </FormModal>
-
-      <FormModal
-        abierto={movimiento !== null}
-        titulo={movimiento ? `${movimiento.tipo === 'entrada' ? 'Entrada' : 'Salida'} de ${movimiento.material.name}` : ''}
-        onCerrar={() => setMovimiento(null)}
-      >
-        {movimiento?.tipo === 'entrada' && (
-          <FormularioEntrada
-            material={movimiento.material}
-            onListo={() => {
-              setMovimiento(null);
-              mostrarAviso('Entrada registrada en el Kardex.');
-            }}
-          />
-        )}
-        {movimiento?.tipo === 'salida' && (
-          <FormularioSalida
-            material={movimiento.material}
-            onListo={() => {
-              setMovimiento(null);
-              mostrarAviso('Salida registrada en el Kardex.');
-            }}
-          />
-        )}
-      </FormModal>
-
-      <ConfirmDialog
-        abierto={aEliminar !== null}
-        titulo="Eliminar material"
-        icono={<Trash2 className="size-5" />}
-        variante="danger"
-        textoConfirmar="Sí, eliminar"
-        cargando={eliminar.isPending}
-        onCancelar={() => setAEliminar(null)}
-        onConfirmar={() =>
-          aEliminar &&
-          eliminar.mutate(aEliminar.id, {
-            onSuccess: () => mostrarAviso(`${aEliminar.name} se eliminó del inventario.`),
-            onSettled: () => setAEliminar(null),
-          })
+    <>
+      <AvisosInventario />
+      <SectionCard
+        titulo="Control de stock"
+        descripcion="Materias primas e insumos del comedor"
+        acciones={
+          <Button onPress={() => setCreando(true)}>
+            <Plus />
+            Agregar Material
+          </Button>
         }
       >
-        <p>
-          ¿Eliminar <span className="font-medium text-foreground">{aEliminar?.name}</span>? Su historial del Kardex se
-          conserva. No se puede eliminar si lo usa una receta activa.
-        </p>
-      </ConfirmDialog>
-    </SectionCard>
+        {eliminar.isError && (
+          <ErrorAlert error={eliminar.error} titulo="No se pudo eliminar el material" onCerrar={() => eliminar.reset()} />
+        )}
+
+        <div className="flex flex-wrap items-center gap-3">
+          <SearchInput
+            label="Buscar material"
+            placeholder="Buscar por nombre o código"
+            value={busqueda}
+            onChange={setBusqueda}
+            className="min-w-[200px] flex-1"
+          />
+          <SelectField
+            label="Filtrar por estado"
+            ocultarLabel
+            className="w-48"
+            value={filtroEstado}
+            onChange={(v) => setFiltroEstado((v || 'todos') as EstadoMaterial | 'todos')}
+            opciones={[{ id: 'todos', label: 'Todos los estados' }, ...ESTADOS.map((e) => ({ id: e, label: e }))]}
+          />
+        </div>
+
+        {isPending ? (
+          <ListSkeleton label="Cargando inventario..." forma="tabla" />
+        ) : isError ? (
+          <ErrorAlert error={error} titulo="No se pudo cargar el inventario" onReintentar={() => refetch()} />
+        ) : (
+          <Table variant="secondary">
+            <Table.ScrollContainer>
+              <Table.Content aria-label="Materiales del inventario" className="min-w-[820px]">
+                <Table.Header>
+                  <Table.Column>Código</Table.Column>
+                  <Table.Column isRowHeader>Artículo</Table.Column>
+                  <Table.Column>Categoría</Table.Column>
+                  <Table.Column>Vencimiento</Table.Column>
+                  <Table.Column className="text-right">Stock</Table.Column>
+                  <Table.Column>Estado</Table.Column>
+                  <Table.Column className="text-right">Acciones</Table.Column>
+                </Table.Header>
+                <Table.Body renderEmptyState={() => <EmptyMessage>No hay materiales que coincidan.</EmptyMessage>}>
+                  {filtrados.map((m) => (
+                    <Table.Row key={m.id} id={m.id}>
+                      <Table.Cell className="font-mono text-xs text-muted">{m.code}</Table.Cell>
+                      <Table.Cell>
+                        <span className="font-medium text-foreground">{m.name}</span>
+                        <span className="block text-xs text-muted">
+                          Mín. {m.stock_minimo} {m.unit} · {pesos(m.costo)}/{m.unit}
+                        </span>
+                      </Table.Cell>
+                      <Table.Cell>{m.category ?? '—'}</Table.Cell>
+                      <Table.Cell className="text-xs">{m.expiry ?? '—'}</Table.Cell>
+                      <Table.Cell>
+                        <div className="ml-auto flex w-28 flex-col items-end gap-1">
+                          <span className="whitespace-nowrap font-medium tabular-nums text-foreground">
+                            {m.stock} {m.unit}
+                          </span>
+                          {/* Nivel frente al mínimo: lleno al doble del stock mínimo */}
+                          <Meter
+                            aria-label={`Nivel de stock de ${m.name}`}
+                            size="sm"
+                            className="w-full"
+                            value={Number(m.stock)}
+                            maxValue={Math.max(Number(m.stock_minimo) * 2, Number(m.stock), 1)}
+                            color={COLOR_ESTADO[m.estado]}
+                          >
+                            <Meter.Track>
+                              <Meter.Fill />
+                            </Meter.Track>
+                          </Meter>
+                        </div>
+                      </Table.Cell>
+                      <Table.Cell>
+                        <Chip size="sm" variant="soft" color={COLOR_ESTADO[m.estado]}>
+                          {m.estado}
+                        </Chip>
+                      </Table.Cell>
+                      <Table.Cell>
+                        <div className="flex justify-end gap-1">
+                          <Accion
+                            etiqueta={`Registrar entrada de ${m.name}`}
+                            ayuda="Registrar entrada"
+                            className="text-success"
+                            onPress={() => setMovimiento({ tipo: 'entrada', material: m })}
+                          >
+                            <ArrowDownCircle />
+                          </Accion>
+                          <Accion
+                            etiqueta={`Registrar salida de ${m.name}`}
+                            ayuda="Registrar salida"
+                            className="text-warning"
+                            onPress={() => setMovimiento({ tipo: 'salida', material: m })}
+                          >
+                            <ArrowUpCircle />
+                          </Accion>
+                          <Accion
+                            etiqueta={`Eliminar ${m.name}`}
+                            ayuda="Eliminar material"
+                            className="text-danger"
+                            onPress={() => setAEliminar(m)}
+                          >
+                            <Trash2 />
+                          </Accion>
+                        </div>
+                      </Table.Cell>
+                    </Table.Row>
+                  ))}
+                </Table.Body>
+              </Table.Content>
+            </Table.ScrollContainer>
+          </Table>
+        )}
+
+        <FormModal abierto={creando} titulo="Agregar nuevo material" onCerrar={() => setCreando(false)} ancho="lg">
+          <FormularioMaterial
+            categorias={categorias}
+            onListo={(nombre) => {
+              setCreando(false);
+              mostrarAviso(`Material ${nombre} agregado. Su stock inicial quedó en el Kardex.`);
+            }}
+          />
+        </FormModal>
+
+        <FormModal
+          abierto={movimiento !== null}
+          titulo={movimiento ? `${movimiento.tipo === 'entrada' ? 'Entrada' : 'Salida'} de ${movimiento.material.name}` : ''}
+          onCerrar={() => setMovimiento(null)}
+        >
+          {movimiento?.tipo === 'entrada' && (
+            <FormularioEntrada
+              material={movimiento.material}
+              onListo={() => {
+                setMovimiento(null);
+                mostrarAviso('Entrada registrada en el Kardex.');
+              }}
+            />
+          )}
+          {movimiento?.tipo === 'salida' && (
+            <FormularioSalida
+              material={movimiento.material}
+              onListo={() => {
+                setMovimiento(null);
+                mostrarAviso('Salida registrada en el Kardex.');
+              }}
+            />
+          )}
+        </FormModal>
+
+        <ConfirmDialog
+          abierto={aEliminar !== null}
+          titulo="Eliminar material"
+          icono={<Trash2 className="size-5" />}
+          variante="danger"
+          textoConfirmar="Sí, eliminar"
+          cargando={eliminar.isPending}
+          onCancelar={() => setAEliminar(null)}
+          onConfirmar={() =>
+            aEliminar &&
+            eliminar.mutate(aEliminar.id, {
+              onSuccess: () => mostrarAviso(`${aEliminar.name} se eliminó del inventario.`),
+              onSettled: () => setAEliminar(null),
+            })
+          }
+        >
+          <p>
+            ¿Eliminar <span className="font-medium text-foreground">{aEliminar?.name}</span>? Su historial del Kardex se
+            conserva. No se puede eliminar si lo usa una receta activa.
+          </p>
+        </ConfirmDialog>
+      </SectionCard>
+    </>
   );
 };
