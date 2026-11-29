@@ -50,7 +50,7 @@ La forma recomendada es **New + → Blueprint** apuntando a este repositorio. El
 > **Nota sobre el Bootstrap del Encargado y del Coordinador**:
 > En cada arranque, después de las migraciones, el backend revisa cada rol por separado. Si la base no tiene ningún encargado y `ADMIN_DOCUMENT` y `ADMIN_PASSWORD` están definidos, crea el encargado. Si no tiene ningún coordinador y `COORDINADOR_DOCUMENT` y `COORDINADOR_PASSWORD` están definidos, crea el coordinador. Las dos cuentas quedan activas y con la contraseña hasheada. No necesitas activar el seed demo en producción.
 >
-> **Correo (opcional)**: las variables `SMTP_*` solo las usan los recordatorios de deuda que el encargado envía a los instructores desde la Cartera (ADR 023). Sin `SMTP_HOST`, la app funciona igual, pero los recordatorios no salen: se imprimen en el log de Render ("modo prueba") y la respuesta de la API lo indica.
+> **Correo (opcional)**: las variables `SMTP_*` solo las usan los recordatorios de deuda que el encargado envía a los instructores desde la Cartera (ADR 023). Sin `SMTP_HOST`, el sitio web funciona igual, pero los recordatorios no salen: se imprimen en el log de Render ("modo prueba") y la respuesta de la API lo indica.
 >
 > **Lector de comprobantes (ADR 027)**: el pago con QR lee las capturas con Tesseract dentro del backend. La primera lectura descarga los datos del español (unos MB, desde el CDN de tesseract.js) a la carpeta temporal, así que el servicio necesita salida a internet; en Render funciona sin configurar nada. Cada lectura usa ~1 s de CPU. `DESTINATARIO_PAGO_QR` (opcional, por defecto `SURCOLOM`) son las palabras que identifican al dueño del QR en el comprobante, separadas por coma.
 >
@@ -84,7 +84,7 @@ El frontend se despliega automáticamente en cada `push` a la rama `main` a trav
    { "status": "OK", "database": "connected", "system": "SARA API" }
    ```
 2. Abre la URL de GitHub Pages (ej. `https://burbano52100.github.io/Poryecto-Fromativo-/#/login`).
-3. Inicia sesión solo con documento y contraseña del primer encargado (`ADMIN_DOCUMENT` y `ADMIN_PASSWORD`); la app abre `#/encargado/inicio`. Luego repite con el coordinador (`COORDINADOR_DOCUMENT` y `COORDINADOR_PASSWORD`); la app abre su panel, donde se aprueban las cuentas nuevas.
+3. Inicia sesión solo con documento y contraseña del primer encargado (`ADMIN_DOCUMENT` y `ADMIN_PASSWORD`); el sitio web abre `#/encargado/inicio`. Luego repite con el coordinador (`COORDINADOR_DOCUMENT` y `COORDINADOR_PASSWORD`); el sitio web abre su panel, donde se aprueban las cuentas nuevas.
 4. Navega entre las pestañas y recarga la página. Gracias a `HashRouter`, la ruta se mantendrá sin arrojar 404.
 
 ---

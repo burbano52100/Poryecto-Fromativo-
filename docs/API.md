@@ -103,15 +103,20 @@ En cada petición se verifica el JWT y se consulta al usuario en la base de dato
 
 ### `GET /api/menus`
 - **Rol requerido**: `encargado`
-- **Respuesta 200**: Historial de menús.
+- **Respuesta 200**: Historial de menús. Antes de responder cierra los menús de días pasados (ADR 033).
 
 ### `POST /api/menus`
 - **Rol requerido**: `encargado`
-- **Body**: `{ nombre, fecha, descripcion?, precio_aprendiz, cantidad_disponible, imagen_url?, estado? }`. Al publicar uno `activo`, los otros activos del mismo día pasan a `completado`.
+- **Body**: `{ nombre, fecha, descripcion?, precio_aprendiz, precio_instructor?, cantidad_disponible, imagen_url?, estado?, receta_id? }`. Al publicar uno `activo`, los otros activos del mismo día pasan a `completado`. Sin `precio_instructor`, el instructor paga el del aprendiz (ADR 025).
+- **Errores**: `400` si la fecha es anterior a hoy y el estado es `activo` o `agotado` ("No se puede publicar un menú para un día que ya pasó."); `404` si la receta no existe.
 
 ### `PATCH /api/menus/:id/estado`
 - **Rol requerido**: `encargado`
 - **Body**: `{ "estado": "activo | agotado | borrador | completado" }`
+- **Errores**: `409` si el menú es de un día pasado y se pide `activo` o `agotado`: ese menú quedó cerrado (ADR 033).
+
+### Cierre de los menús de días pasados (ADR 033)
+Los menús `activo` o `agotado` con fecha anterior a hoy pasan solos a `completado`: al arrancar el servidor, cada hora y antes de `GET /api/menus/activo` y `GET /api/menus`. Cada cierre queda en la auditoría (acción `cerrar`). `GET /api/menus/activo` y la reserva sin `menu_id` solo toman menús de hoy o de días siguientes; reservar por id un menú de un día pasado responde `409`.
 
 ---
 
@@ -297,40 +302,41 @@ En cada petición se verifica el JWT y se consulta al usuario en la base de dato
 
 ## 7. Beneficiarios (`/api/beneficiarios`)
 
-Todas las rutas requieren rol `encargado`. Un beneficiario sigue siendo `rol = 'aprendiz'`; su condición es `usuarios.es_beneficiario`.
+Todas las rutas requieren rol `encargado`. Cada alta es un registro en `beneficios` con fechas, prioridad y estado (ADR 019); `usuarios.es_beneficiario` lo mantiene un trigger. Antes de responder, se terminan los beneficios cuya fecha de fin ya pasó.
 
-### `GET /api/beneficiarios/estudiantes`
-- **Respuesta 200**: Todos los aprendices registrados: `[{ id, name, document, email, es_beneficiario, ficha, activo, created_at }]`.
-
-### `GET /api/beneficiarios`
-- **Respuesta 200**: Solo los aprendices con `es_beneficiario = true`.
-
-### `PATCH /api/beneficiarios/:usuarioId`
-- **Body**: `{ "es_beneficiario": true | false }`
-- **Efecto**: El nuevo precio aplica desde la siguiente reserva; las reservas anteriores conservan su precio.
-- **Respuesta 200**: `{ message, aprendiz: { id, name, document, es_beneficiario } }`
-- **Errores**: `400` (body o id inválido), `404` (el usuario no existe o no es aprendiz).
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/estudiantes` | Aprendices activos con su beneficio vigente, si tienen. |
+| `GET` | `/?estado=vigentes\|activo\|en_espera\|finalizado\|todos` | Beneficios con el cupo (`cupo`, `activos`, `disponibles`). Por defecto, los vigentes. |
+| `GET` | `/historial/:usuarioId` | Todos los beneficios de un aprendiz. |
+| `POST` | `/` | Alta: `{ usuario_id, fecha_inicio?, fecha_fin?, prioridad? (1 a 99, 1 es la más alta), sin_apoyo_incompatible: true }`. Sin cupo, queda en lista de espera. |
+| `PATCH` | `/:id` | Cambia `prioridad` o `fecha_fin`. |
+| `POST` | `/:id/activar` | Pasa de la lista de espera a activo, si hay cupo. |
+| `POST` | `/:id/finalizar` | Termina el beneficio: `{ motivo: retiro\|inasistencias\|mal_uso\|informacion_falsa\|otro, detalle? }` (`otro` exige detalle). Si se liberó un cupo, avisa quién sigue en la lista. |
 
 ---
 
 ## 8. Inventario (`/api/inventario`)
 
-Todas las rutas requieren rol `encargado`. Cada entrada, salida o merma registra su movimiento en el Kardex.
+Todas las rutas requieren rol `encargado`. Cada entrada, salida o merma registra su movimiento en el Kardex. Las cantidades, el stock y el stock mínimo admiten hasta 3 decimales (ADR 034); los costos, 2.
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| `GET` | `/materiales` | Insumos con stock, stock mínimo, categoría, vencimiento y estado (`bueno`, `bajo`, `critico`, `venciendo`). |
+| `GET` | `/materiales` | Insumos con stock, stock mínimo, costo, categoría, vencimiento y estado (`Bueno`, `Bajo`, `Crítico`, `Venciendo` si vence en 5 días o menos, `Vencido` si ya venció). |
+| `GET` | `/avisos` | Lo que necesita atención: `[{ tipo: vencido\|por_vencer\|bajo_minimo, material_id, material, unidad, stock, stock_minimo, fecha_vencimiento, dias }]`. Vencidos y por vencer solo si tienen stock. Orden: vencidos, por vencer (el más próximo primero) y bajo el mínimo. |
 | `POST` | `/materiales` | Crea un insumo: `{ name, code?, category, unit, expiry?, stock, stock_minimo, costo_unitario }`. |
 | `PATCH` | `/materiales/:id` | Edita los datos del insumo (no el stock). |
 | `DELETE` | `/materiales/:id` | Desactiva el insumo (`409` si lo usa una receta activa). |
-| `POST` | `/materiales/:id/entradas` | Entrada de stock: `{ cantidad, costo_unitario?, concepto? }`. |
+| `POST` | `/materiales/:id/entradas` | Entrada de stock: `{ cantidad, costo_unitario?, concepto? }`. `costo_unitario` es lo que costó cada unidad de esta compra: el costo del material queda en el promedio ponderado (ADR 034). Responde `{ movimiento_id, material }`. |
 | `POST` | `/materiales/:id/salidas` | Salida de stock: `{ cantidad, concepto }` (concepto obligatorio). |
 | `GET` | `/recetas` | Recetas con ingredientes y costo calculado. |
 | `POST` | `/recetas` | Crea una receta: `{ name, code?, price, ingredients: [{ material_id, cantidad }] }`. |
 | `PUT` | `/recetas/:id` | Reemplaza una receta y sus ingredientes. |
-| `GET` | `/kardex` | Movimientos. Query: `desde`, `hasta`, `material_id`, `tipo`, `limit`, `offset`. |
+| `GET` | `/kardex` | Movimientos. Query: `desde`, `hasta`, `material_id`, `tipo`, `limit`, `offset`. Cada movimiento trae `costo_unitario` (en las entradas, lo que costó la compra) y `costo_promedio` (el costo después del movimiento); `null` en los anteriores a la migración 023. |
 | `GET` | `/mermas` | Historial de mermas. |
 | `POST` | `/mermas` | Registra una merma y descuenta el stock: `{ material_id (o material por nombre), quantity, reason }`. |
+
+Cuando una salida, una merma o el descuento de una receta deja el stock en el mínimo o por debajo, se crea la alerta `stock_bajo` (solo al cruzar el límite). Al arrancar y cada hora, cada material vencido o por vencer crea una alerta `material_vencido` o `material_por_vencer`, una sola vez por material y fecha.
 
 ---
 
@@ -358,7 +364,8 @@ Todas las rutas requieren rol `encargado`. Cada entrada, salida o merma registra
 ### `GET /api/visitas` y `GET /api/visitas/kpi`
 - **Rol requerido**: `encargado`. Se usa en la sección "Visitas Institucionales" del panel del Encargado.
 - **Respuesta de `GET /api/visitas`**: lista ordenada por fecha de visita (más reciente primero). Cada visita trae `id`, `institucion_nombre` y `responsable_nombre` (tal como los escribió el encargado), `cantidad_personas`, `fecha_visita` como `"YYYY-MM-DD"`, `precio_unitario` y `total_a_cobrar` como números, `estado`, `metodo_pago`, `estado_pago` y `created_at`.
-- **`GET /api/visitas/kpi`**: `{ totalVisitasMes, totalPersonasAtendidas, ingresosVisitas }`.
+  También trae `fecha_hora_realizada` y `confirmada_por_nombre` (realizadas) y `fecha_hora_cancelada`, `motivo_cancelacion` y `cancelada_por_nombre` (canceladas).
+- **`GET /api/visitas/kpi`**: `{ totalVisitasMes, totalPersonasAtendidas, ingresosVisitas, programadasPendientes }`. Las tres primeras cuentan solo las realizadas del mes; las canceladas no cuentan en ninguna.
 
 ### `POST /api/visitas`
 - **Rol requerido**: `encargado`
@@ -366,6 +373,17 @@ Todas las rutas requieren rol `encargado`. Cada entrada, salida o merma registra
   - `institucionNombre` y `responsableNombre` son texto libre (migración 008): obligatorios, se les quitan los espacios al inicio y al final, no pueden quedar vacíos y tienen máximo 150 caracteres. Si no cumplen responde `400`. Ya no se reciben `institucion_id`, `instructor_id` ni `nombre_instructor_ext`.
   - `precio_unitario` es opcional: si no se envía se usa la tarifa de almuerzo invitado `corriente` de `backend/src/config/almuerzosInvitados.ts`. El total es `cantidad_personas × precio_unitario`.
 - **Respuesta 201**: la visita creada, con el mismo formato de la lista.
+
+### `PATCH /api/visitas/:id/realizada`
+- **Rol requerido**: `encargado`. Programada → realizada, solo el día de la visita o después. Guarda quién y cuándo.
+- **Errores**: `409` si ya está realizada, si está cancelada o si la visita es futura; `404` si no existe.
+
+### `PATCH /api/visitas/:id/cancelar` (ADR 032)
+- **Rol requerido**: `encargado`
+- **Body**: `{ "motivo": "El colegio cambió la fecha" }` (obligatorio, de 3 a 300 caracteres).
+- **Efecto**: programada → cancelada, de cualquier fecha. Guarda quién, cuándo y el motivo, y queda en la auditoría (`cancelar`).
+- **Respuesta 200**: la visita con el mismo formato de la lista.
+- **Errores**: `400` sin motivo; `409` si ya se realizó o ya está cancelada; `404` si no existe.
 
 ---
 
@@ -526,3 +544,104 @@ Solo `encargado`.
 - Solo `encargado`. `fecha` = `YYYY-MM-DD` (hoy por defecto). Quienes pagaron, fiaron o tenían almuerzo gratis ese día y no lo recogieron (ADR 030).
 - **Respuesta 200**: `{ fecha, cantidad, valor, personas: [{ venta_id, usuario_id, nombre, cedula, rol, ficha, precio, estado_pago, fiado }] }`
 - El resumen del cierre de caja (`GET /api/cierres-caja/resumen`) trae lo mismo resumido en `sin_recoger: { almuerzos, valor }`.
+
+---
+
+## 16. Almuerzos especiales (`/api/almuerzos-especiales`, ADR 024)
+
+Todas las rutas requieren rol `encargado`.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/` | Todos los pedidos, del más reciente al más antiguo. |
+| `GET` | `/resumen` | Lo que falta cobrar (entregados sin pagar), los pedidos programados y lo cobrado en el mes. |
+| `POST` | `/` | `{ solicitante, responsable, numero_contrato?, fecha, cantidad_personas, menu_descripcion, receta_id?, precio_unitario, observaciones? }`. |
+| `PATCH` | `/:id/entregado` | Programado → entregado (el día del pedido o después). Descuenta la receta por cada persona y devuelve `avisos_inventario`. |
+| `PATCH` | `/:id/pagado` | Registra el pago del contrato (solo después de la entrega). |
+| `PATCH` | `/:id/cancelado` | Cancela un pedido programado. |
+
+---
+
+## 17. Coordinador (`/api/coordinador`, ADR 018)
+
+Todas las rutas requieren rol `coordinador`.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/resumen` | Cuentas activas y pendientes, instructores y aprendices activos. |
+| `GET` | `/solicitudes` | Cuentas pendientes de aprobar. |
+| `POST` | `/solicitudes/aprobar` | `{ ids: [...] }`: aprueba de 1 a 200 a la vez. |
+| `POST` | `/solicitudes/rechazar` | `{ ids: [...], motivo }` (3 a 300 caracteres). |
+| `GET` | `/usuarios?rol=&estado=&q=` | Instructores y aprendices con filtros. |
+| `PATCH` | `/usuarios/:id/estado` | `{ estado: activo\|inactivo }`. Desactivar termina el beneficio del aprendiz. |
+| `POST` | `/usuarios/:id/restablecer-clave` | Deja una contraseña temporal; la persona debe cambiarla al entrar. |
+| `GET` | `/fichas` | Fichas con su número de aprendices activos. |
+| `PATCH` | `/fichas/:id/estado` | Activa o finaliza una ficha (finalizar termina los beneficios de sus aprendices). |
+| `GET` | `/cargas` | Historial de cargas masivas. |
+| `GET` | `/cargas/plantilla/:tipo` | Plantilla `.xlsx` para `instructores` o `aprendices`. |
+| `POST` | `/cargas/:tipo/previsualizar` | Archivo `.xlsx` o `.csv` (máximo 5 MB y 2.000 filas): valida cada fila sin crear nada. |
+| `POST` | `/cargas/:tipo/confirmar` | Crea solo las filas válidas. |
+| `GET` | `/cargas/:id/resultado` | Descarga el resultado de una carga. |
+
+---
+
+## 18. Auditoría, configuración y alertas (ADR 017)
+
+| Método | Ruta | Rol | Descripción |
+|---|---|---|---|
+| `GET` | `/api/auditoria` | encargado, coordinador | Query: `desde`, `hasta` (por defecto los últimos 30 días), `usuario`, `accion`, `entidad`, `pagina`, `tamano`. El coordinador solo ve sus propias acciones. |
+| `GET` | `/api/auditoria/opciones` | encargado, coordinador | Valores para los filtros. |
+| `GET` | `/api/configuracion` | encargado | `{ beneficiarios_cupo_maximo, sugerencia_margen_pct, sugerencia_semanas }`. |
+| `PUT` | `/api/configuracion` | encargado | Cambia uno o varios valores dentro de sus límites; queda en la auditoría. |
+| `GET` | `/api/alertas?todas=true` | encargado | Las 100 más recientes (por defecto, solo las no leídas) y `pendientes`. |
+| `PATCH` | `/api/alertas/:id/leida` | encargado | Marca una alerta como leída. |
+| `POST` | `/api/alertas/leer-todas` | encargado | Marca todas como leídas. |
+
+Tipos de alerta: `stock_insuficiente`, `menu_sin_receta`, `beneficio_finalizado`, `beneficiario_inactivo`, `cupo_liberado`, `stock_bajo`, `material_por_vencer` y `material_vencido`.
+
+---
+
+## 19. Cierre de caja (`/api/cierres-caja`, ADR 021 y 031)
+
+Todas las rutas requieren rol `encargado`.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/resumen?fecha=` | Lo que debe llegar a la cuenta del QR ese día, lo que no (QR sin confirmar, fiado, pagados sin recoger) y el cierre si existe. Hoy por defecto. |
+| `GET` | `/` | Cierres de los últimos 30 días. |
+| `POST` | `/` | `{ fecha?, ingresos_recibidos, observaciones? }`: cierra el día. Mientras esté cerrado no se crean, editan ni borran reservas, invitados ni pagos de esa fecha (`409`). |
+| `POST` | `/:fecha/reabrir` | `{ motivo }` (5 a 300 caracteres). |
+
+---
+
+## 20. Calificaciones (`/api/calificaciones`, ADR 022)
+
+| Método | Ruta | Rol | Descripción |
+|---|---|---|---|
+| `GET` | `/hoy` | aprendiz, instructor | El menú de hoy que reservó y su calificación, si ya la dio. |
+| `POST` | `/` | aprendiz, instructor | `{ menu_id, estrellas (1 a 5), comentario? }`. Una por menú. |
+| `PUT` | `/:id` | aprendiz, instructor | Edita la calificación hasta el final de ese día. |
+| `GET` | `/` | encargado | Promedio y comentarios por menú, sin el nombre de quien calificó. |
+
+---
+
+## 21. Recordatorios de deuda (`/api/deudas/recordatorios`, ADR 023)
+
+Todas las rutas requieren rol `encargado`.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/api/deudas/recordatorios` | Historial: enviados, en modo prueba y omitidos con su motivo. |
+| `POST` | `/api/deudas/recordatorios` | Envía a todos los instructores con deuda. |
+| `POST` | `/api/deudas/recordatorios/:instructorId` | Envía a uno. Como máximo uno por instructor cada 24 horas. |
+
+Sin `SMTP_HOST` el correo solo se imprime en el log del servidor ("modo prueba").
+
+---
+
+## 22. Reportes (`/api/reportes`)
+
+### `GET /api/reportes/:tipo?formato=pdf|xlsx&...filtros`
+- **Rol requerido**: `encargado` o `coordinador`, según el reporte.
+- **Tipos**: `ventas`, `deudas`, `almuerzos-invitados`, `kardex`, `cierres`, `beneficiarios`, `calificaciones` y `usuarios`. Usan los mismos filtros de su pantalla.
+- **Respuesta 200**: el archivo PDF (por defecto) o Excel para descargar.

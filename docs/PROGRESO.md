@@ -175,3 +175,44 @@ Registro cronológico de tareas, fases, comandos ejecutados y resultados obtenid
 ### Verificación
 - Backend: 172 tests contra PostgreSQL. Frontend: 69 tests. Lint y build sin errores en los dos proyectos.
 - `database/migracion_almuerzos_invitados.sql` probado con `psql` sobre una base temporal (dos corridas).
+
+
+## FASE 8: Coordinador, módulos de gestión y HeroUI v3
+- **Fecha**: 2026-11-17 a 2026-11-22
+- **Rama**: `main` e `integracion/pendientes`
+
+### Base de datos y backend
+- Migraciones 009 a 017: auditoría, configuración y alertas (ADR 017), rol coordinador con estado de cuentas y cargas masivas (ADR 018), visitas realizadas, beneficios con cupo y lista de espera (ADR 019), descuento de inventario por receta (ADR 020), cierre de caja (ADR 021), calificaciones (ADR 022) y recordatorios de deuda por correo (ADR 023).
+- Reportes en PDF y Excel (`/api/reportes/:tipo`).
+- `bootstrapAdmin.ts` crea también el primer coordinador con `COORDINADOR_*`.
+
+### Frontend
+- Toda la interfaz pasó a HeroUI v3, con skeletons, toasts, Meter y ProgressBar.
+- Panel del Coordinador: solicitudes, usuarios, fichas y carga masiva.
+- El sistema pasa a llamarse **SARA**, con su ícono en SVG y un color para cada perfil.
+
+## FASE 9: Pago con QR, entrega y cierre de caja
+- **Fecha**: 2026-11-24 a 2026-11-29
+
+### Base de datos y backend
+- Migraciones 018 a 021: almuerzos especiales por contrato (ADR 024), precio del instructor (ADR 025), pago con el código QR y lectura del comprobante con Tesseract (ADR 027), entrega del almuerzo aparte del pago (ADR 029).
+- El instructor puede fiar con un botón (ADR 028). Almuerzos pagados que nadie recogió (ADR 030). El cierre de caja compara con lo que llega a la cuenta del QR (ADR 031).
+
+### Frontend
+- Pantallas de Pagos con QR, Almuerzos especiales y Cierre de caja. Botón Entregar en Grupos y tarjeta "Aún no recogen su almuerzo".
+
+## FASE 10: Visitas canceladas, cierre de menús e inventario
+- **Fecha**: 2026-11-29
+
+### Base de datos y backend
+- Migración 022: una visita programada se cancela con motivo (`PATCH /api/visitas/:id/cancelar`, ADR 032).
+- Los menús activos o agotados de días pasados se cierran solos al arrancar, cada hora y antes de mostrar el menú; no se pueden reservar, reabrir ni publicar con fecha pasada (ADR 033).
+- Migración 023: stock y stock mínimo con 3 decimales, costo promedio ponderado en las entradas con el costo de cada compra en el kardex, estado Vencido, `GET /api/inventario/avisos` y alertas de stock bajo y de vencimiento (ADR 034).
+
+### Frontend
+- Visitas: estado de cada una, botones Realizada (volvió a la pantalla) y Cancelar con motivo.
+- Menú del día: un menú de un día pasado aparece como Cerrado y la fecha no deja elegir días pasados.
+- Inventario: tarjeta "Necesita atención", formularios con 3 decimales, vista previa del costo promedio en las entradas y columna de costo en el Kardex.
+
+### Verificación
+- Backend: 337 tests contra PostgreSQL. Frontend: 127 tests. Lint y build sin errores en los dos proyectos.

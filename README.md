@@ -21,7 +21,9 @@ No hay perfil de invitado: los almuerzos de personas externas los registra el en
 
 **Pago con QR (ADR 027)**: al solicitar el almuerzo se aparta la porción 15 minutos y se abre un chat con el código QR de Bancolombia. La persona paga desde la app de su banco y sube la captura: el backend la lee con OCR (Tesseract, gratis) y revisa que sea de hoy, por el valor del almuerzo, a la hora de la reserva y que ese comprobante no se haya usado antes. Lo que no puede confirmar lo revisa el encargado.
 
-El login pide **solo documento y contraseña**: el rol sale de la base de datos y la app abre el panel correspondiente. Las reservas se reciben de **7:00 a. m. a 9:00 p. m.** (hora de Colombia).
+**Cada menú sirve solo su día (ADR 033)**: al terminar el día, el menú que quedó activo se cierra solo y ya no se puede reservar ni reabrir. **Inventario (ADR 034)**: el stock lleva 3 decimales, cada compra deja el costo del material en el promedio ponderado y Control de stock avisa de lo vencido, lo que está por vencer y lo que bajó del mínimo.
+
+El login pide **solo documento y contraseña**: el rol sale de la base de datos y el sitio web abre el panel correspondiente. Las reservas se reciben de **7:00 a. m. a 9:00 p. m.** (hora de Colombia).
 
 ## Requisitos
 

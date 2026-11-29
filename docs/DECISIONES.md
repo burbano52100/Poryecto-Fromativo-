@@ -151,6 +151,73 @@ Este documento recopila las decisiones técnicas clave tomadas durante el desarr
   - *Tarifas en una tabla de configuración editable*: requiere pantalla y permisos para editarla. Con una constante en el backend basta un cambio de código, y la tabla se puede agregar después sin cambiar los registros.
   - *Conservar el rol invitado sin usarlo*: deja código y datos muertos y la posibilidad de crear cuentas que ya no tienen panel.
 
+## ADR 017: Auditoría, configuración y alertas
+- **Fecha**: 2026-11-17
+- **Estado**: Aceptada
+- **Contexto**: Con varios encargados y el coordinador tocando dinero, cuentas e inventario, hacía falta saber quién hizo qué y cuándo. Algunos números (el cupo de beneficiarios, el margen de la sugerencia de preparación) estaban fijos en el código, y el sistema no tenía cómo avisarle al encargado de algo que pasó sin que él lo viera.
+- **Decisión**:
+  - Tabla `auditoria` (migración 009) de solo inserción: dos triggers rechazan cualquier `UPDATE` o `DELETE`. Cada registro guarda usuario, nombre y rol (copiados, sin llave foránea, para que sobrevivan si se borra el usuario), acción, entidad, id y los datos antes y después en JSONB. `registrarAuditoria` se llama dentro de la misma transacción del cambio, así no queda un cambio sin su registro.
+  - `GET /api/auditoria` (encargado y coordinador) filtra por fecha, usuario, entidad y acción; `GET /api/auditoria/opciones` da los valores para los filtros.
+  - Tabla `configuracion` (clave → valor JSONB) con `beneficiarios_cupo_maximo` (50), `sugerencia_margen_pct` (10) y `sugerencia_semanas` (4). El encargado la cambia en Inventario → Configuración (`GET`/`PUT /api/configuracion`), dentro de límites que valida el servidor, y cada cambio queda en la auditoría.
+  - Tabla `alertas` para el encargado: stock insuficiente al descontar una receta, menú sin receta, beneficio finalizado, beneficiario inactivo y cupo liberado (y desde el ADR 034, stock bajo y materiales vencidos o por vencer). `GET /api/alertas`, `PATCH /api/alertas/:id/leida` y `POST /api/alertas/leer-todas`.
+- **Consecuencias**: la auditoría crece sin límite y no se puede borrar desde el sitio web; en la base gratuita de Render hay que vigilar su tamaño. El panel solo muestra el número de alertas sin leer: todavía no hay una pantalla para leerlas una por una.
+
+## ADR 018: Rol coordinador
+- **Fecha**: 2026-11-17
+- **Estado**: Aceptada (reemplaza la aprobación por cualquier encargado del ADR 015)
+- **Contexto**: Cualquier encargado aprobaba las cuentas de aprendices e instructores, y las fichas se cargaban una por una. En el centro, quien administra las cuentas y las fichas es la coordinación académica, no el comedor.
+- **Decisión**:
+  - Nuevo rol `coordinador` (migración 010, aparte porque PostgreSQL no deja usar un valor de enum en la misma transacción que lo crea), con su propio panel.
+  - `usuarios.estado` (`pendiente`, `activo`, `inactivo`, `rechazado`, migración 011) reemplaza al booleano `activo`, que se conserva como columna generada para no romper consultas viejas. Las solicitudes pendientes de la migración 005 pasan a ser cuentas pendientes.
+  - El coordinador aprueba o rechaza (con motivo) las cuentas, activa y desactiva usuarios, restablece contraseñas (la persona debe cambiarla al entrar: `debe_cambiar_clave`) y activa o finaliza fichas. Desactivar una cuenta o finalizar una ficha termina los beneficios de esos aprendices y avisa al encargado.
+  - Carga masiva desde `.xlsx` o `.csv` (máximo 5 MB y 2.000 filas): primero una vista previa que valida fila por fila, después la confirmación que crea solo las válidas. Cada carga guarda su historial y un archivo de resultado descargable; hay plantillas para instructores y aprendices.
+  - El registro público solo ofrece aprendiz e instructor. El primer coordinador lo crea `bootstrapAdmin.ts` con `COORDINADOR_*`, como el primer encargado con `ADMIN_*`.
+
+## ADR 019: Beneficios con cupo y lista de espera
+- **Fecha**: 2026-11-17
+- **Estado**: Aceptada
+- **Contexto**: Ser beneficiario era un booleano (`usuarios.es_beneficiario`) sin fechas, sin motivo y sin límite. Bienestar necesita un cupo, saber desde cuándo y hasta cuándo es cada apoyo, por qué terminó y quién sigue cuando se libera un cupo.
+- **Decisión**:
+  - Tabla `beneficios` (migración 013): un registro por cada alta, con estado (`activo`, `en_espera`, `finalizado`), fechas de inicio y fin, prioridad (1 = la más alta) y motivo de fin (fecha cumplida, retiro, inasistencias, mal uso, información falsa, cuenta desactivada, ficha finalizada u otro). Un solo beneficio vigente por aprendiz.
+  - El cupo es `beneficiarios_cupo_maximo` (ADR 017). Si no hay cupo, el alta queda en lista de espera, ordenada por prioridad y fecha. Cuando un cupo se libera, el sistema avisa al encargado quién es el primero de la lista; el encargado lo confirma.
+  - `usuarios.es_beneficiario` se conserva para la reserva a $0 y un trigger lo mantiene igual a "tiene un beneficio activo".
+  - Cada hora el servidor termina los beneficios cuya fecha de fin ya pasó (también antes de cada reserva).
+
+## ADR 020: Descuento del inventario por receta
+- **Fecha**: 2026-11-17
+- **Estado**: Aceptada (el ADR 034 lleva el stock a 3 decimales)
+- **Contexto**: El inventario solo bajaba con salidas manuales, así que nunca coincidía con lo que se cocinaba.
+- **Decisión**:
+  - Cada menú del día puede tener una receta (`menus_dia.receta_id`, migración 014). Cada almuerzo vendido, cada registro de Almuerzos invitados y cada almuerzo especial entregado descuenta los ingredientes de esa receta con una salida en el kardex que apunta a lo que la generó (`referencia_tipo`, `referencia_id`).
+  - Si el stock no alcanza, la venta no se bloquea: se descuenta lo que haya (el stock nunca queda negativo) y se crea la alerta `stock_insuficiente` con lo que faltó.
+  - Anular una reserva o borrar un registro de invitados devuelve exactamente lo que se descontó, con un movimiento inverso.
+  - Un menú sin receta no descuenta nada; el encargado recibe una alerta `menu_sin_receta` una sola vez por menú.
+
+## ADR 021: Cierre de caja diario
+- **Fecha**: 2026-11-17
+- **Estado**: Aceptada (el ADR 031 cambia lo esperado)
+- **Contexto**: No había un momento en que el día quedara cuadrado: cualquier venta o pago se podía cambiar después.
+- **Decisión**:
+  - Tabla `cierres_caja` (migración 015), un cierre por fecha de Colombia, con lo esperado, lo recibido, la diferencia y quién cerró.
+  - Mientras el día está cerrado no se crean, editan ni borran reservas, registros de invitados ni pagos de esa fecha (`verificarDiaAbierto` responde `409`).
+  - Reabrir exige motivo y queda en la auditoría. `GET /api/cierres-caja/resumen`, `GET /api/cierres-caja`, `POST /api/cierres-caja` y `POST /api/cierres-caja/:fecha/reabrir`.
+
+## ADR 022: Calificación del almuerzo
+- **Fecha**: 2026-11-17
+- **Estado**: Aceptada
+- **Contexto**: El buzón de sugerencias recoge quejas sueltas, pero el comedor quería saber cómo le fue a cada menú.
+- **Decisión**:
+  - Aprendices e instructores califican de 1 a 5 estrellas, con un comentario opcional, el almuerzo que reservaron (migración 016). Una calificación por persona y menú, que se puede editar hasta que termina ese día.
+  - El encargado ve el promedio y los comentarios por menú sin el nombre de quien calificó, para que la gente opine con libertad.
+
+## ADR 023: Recordatorios de deuda por correo
+- **Fecha**: 2026-11-17
+- **Estado**: Aceptada
+- **Contexto**: Los instructores que fían acumulan deuda y el encargado los llamaba uno por uno.
+- **Decisión**:
+  - Desde la Cartera de deudas el encargado envía un recordatorio a un instructor o a todos los que deben. Se envía con Nodemailer usando `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` y `SMTP_FROM`; sin `SMTP_HOST` el correo solo se imprime en el log ("modo prueba").
+  - Como máximo un recordatorio enviado por instructor cada 24 horas. Los omitidos (sin correo o ya avisado) también quedan con su motivo en `recordatorios_deuda` (migración 017).
+
 ## ADR 024: Almuerzos especiales por contrato
 - **Fecha**: 2026-11-24
 - **Estado**: Aceptada
@@ -245,3 +312,37 @@ Este documento recopila las decisiones técnicas clave tomadas durante el desarr
   - `ingresos_recibidos` es lo que el encargado ve en los movimientos de Bancolombia de ese día. La API no cambia de forma; solo de significado.
   - La pantalla "Cierre de caja" dice "Recibido en la cuenta" en lugar de "Efectivo contado", separa lo que debe llegar a la cuenta de lo que no (QR sin confirmar, fiado, pagados sin recoger) y avisa si hay pagos con QR sin confirmar antes de cerrar.
 - **Consecuencias**: los cierres guardados antes de este cambio conservan sus valores, calculados sin el QR. Un comprobante aprobado después del cierre exige reabrir la caja de ese día para que cuente. Los almuerzos invitados y los abonos de deuda también se pagan con el QR (confirmado el 2026-11-29): en el comedor no se recibe efectivo.
+
+## ADR 032: Cancelar una visita institucional
+- **Fecha**: 2026-11-29
+- **Estado**: Aceptada (amplía la migración 012)
+- **Contexto**: Una visita se podía registrar y marcar como realizada, pero no cancelar. Si el colegio avisaba que no venía, la visita quedaba "programada" para siempre y seguía contando como pendiente. El estado `cancelada` existía en el enum desde la migración 001 sin usarse. Además, la pantalla había perdido el botón para marcarla como realizada; solo quedaba el endpoint.
+- **Decisión**:
+  - `PATCH /api/visitas/:id/cancelar` con `{ motivo }` (obligatorio, de 3 a 300 caracteres). Solo se cancela una visita programada, de cualquier fecha. Una ya realizada o ya cancelada responde `409`, y una cancelada tampoco se puede marcar como realizada.
+  - La migración 022 agrega `fecha_hora_cancelada`, `cancelada_por` y `motivo_cancelacion`, con un CHECK que no deja el motivo vacío. La cancelación queda en la auditoría (`cancelar`).
+  - En la tabla de visitas cada fila muestra su estado (Programada, Realizada, Cancelada con el motivo debajo). Las programadas tienen dos botones: **Realizada** (con confirmación, activo desde el día de la visita) y **Cancelar** (abre un formulario con el motivo).
+  - Una visita cancelada no cuenta en las cifras del mes ni como pendiente.
+- **Pendiente relacionado**: marcar una visita como pagada sigue sin pantalla (`estado_pago` existe en la tabla).
+
+## ADR 033: Los menús de días pasados se cierran solos
+- **Fecha**: 2026-11-29
+- **Estado**: Aceptada
+- **Contexto**: Un menú solo pasaba a `completado` cuando se publicaba otro activo el mismo día. Los de días anteriores se quedaban `activo`, y si un día no se publicaba menú, la consulta del menú del día podía tomar el de ayer y dejar reservarlo.
+- **Decisión**:
+  - `cerrarMenusPasados()` (`services/menus.service.ts`) pasa a `completado` los menús `activo` o `agotado` con fecha anterior a hoy en Colombia y deja cada cierre en la auditoría (acción `cerrar`, hecho por el sistema). Los borradores no se tocan.
+  - Corre al arrancar el servidor, cada hora y antes de mostrar el menú del día o la lista del encargado (como mucho una vez por minuto).
+  - Por si el cierre no ha corrido, el menú del día y la reserva sin id solo toman menús de hoy o de días siguientes, y reservar un menú de un día pasado por su id responde `409`.
+  - Un menú de un día pasado no se puede volver a abrir (`409`) ni publicar con fecha pasada (`400`). En el panel aparece como "Cerrado", con el botón de disponibilidad apagado, y el campo de fecha no deja elegir días pasados.
+- **Consecuencias**: las ventas y entregas de esos días no cambian; el historial (Reservado o Consumido) ya dependía de la fecha del menú y no de su estado (ADR 010).
+
+## ADR 034: Inventario con 3 decimales, costo promedio y avisos
+- **Fecha**: 2026-11-29
+- **Estado**: Aceptada (amplía el ADR 020)
+- **Contexto**: `materiales.stock_actual` y `stock_minimo` tenían 2 decimales mientras el kardex, las mermas y las recetas usaban 3: 0,125 kg de arroz por plato se descontaba como 0,13. Una entrada con costo nuevo reemplazaba el costo del material, aunque el resto del stock se hubiera comprado más barato. Y solo había alerta cuando una receta no alcanzaba, no cuando un material bajaba del mínimo o se vencía.
+- **Decisión**:
+  - La migración 023 lleva `stock_actual` y `stock_minimo` a `NUMERIC(12,3)`. Entradas, salidas, mermas y el stock mínimo admiten 3 decimales en el backend y en los formularios. Ampliar la escala no cambia ningún valor guardado.
+  - **Costo promedio ponderado**: una entrada con costo deja el material en (stock anterior × costo anterior + cantidad × costo de la compra) ÷ (stock anterior + cantidad), redondeado a 2 decimales. Si no había stock, queda el costo de la compra. Sin costo, la entrada se valora al costo actual y el promedio no cambia. Si el costo cambia, se recalculan las recetas que usan el material.
+  - El kardex guarda en cada movimiento `costo_unitario` (lo que costó la compra) y `costo_promedio` (el costo después del movimiento), y la pantalla del Kardex los muestra en las entradas. El formulario de entrada muestra el promedio que va a quedar antes de guardar.
+  - Nuevo estado **Vencido** (fecha de vencimiento anterior a hoy), aparte de **Venciendo** (hoy o en los próximos 5 días).
+  - **Avisos**: `GET /api/inventario/avisos` lista los materiales vencidos, por vencer y en el mínimo o por debajo, calculados al consultar. En Control de stock aparecen arriba en la tarjeta "Necesita atención", solo si hay alguno. Además se guardan alertas para el encargado: `stock_bajo` cuando una salida, una merma o un descuento por receta deja el stock en el mínimo o por debajo (solo al cruzar el límite, no en cada venta), y `material_vencido` o `material_por_vencer` una vez por material y fecha de vencimiento, revisados al arrancar y cada hora.
+- **Consecuencias**: el costo de las entradas viejas no se conoce (queda `NULL` en el kardex). El costo promedio solo cambia con entradas: corregirlo a mano sigue siendo posible editando el material.
