@@ -96,8 +96,14 @@ const leerEstado = () => {
 const guardarEstado = (estado) => fs.writeFileSync(RUTAS.estado, JSON.stringify(estado, null, 2), 'utf8');
 
 const pg = (programa) => path.join(RUTAS.pgBin, `${programa}.exe`);
-const ejecutar = (programa, args) =>
-  spawnSync(pg(programa), args, { encoding: 'utf8', windowsHide: true, env: { ...process.env, PGUSER: 'postgres' } });
+const ejecutar = (programa, args, { sinSalida = false } = {}) =>
+  spawnSync(pg(programa), args, {
+    encoding: 'utf8',
+    windowsHide: true,
+    env: { ...process.env, PGUSER: 'postgres' },
+    // pg_ctl start deja a postgres con la salida heredada: si se leyera, spawnSync esperaría para siempre
+    stdio: sinSalida ? 'ignore' : 'pipe',
+  });
 
 let puertoBd = 5433;
 let postgresEncendido = false;
@@ -132,7 +138,7 @@ function encenderPostgres(puerto) {
       '60',
       '-o',
       `-p ${puerto} -c listen_addresses=127.0.0.1`,
-    ]);
+    ], { sinSalida: true });
     if (r.status !== 0) {
       let detalle = '';
       try {
@@ -156,7 +162,7 @@ function apagarPostgres() {
   if (!postgresEncendido) return;
   postgresEncendido = false;
   log('Apagando la base de datos...');
-  ejecutar('pg_ctl', ['stop', '-D', RUTAS.pgDatos, '-m', 'fast', '-w', '-t', '20']);
+  ejecutar('pg_ctl', ['stop', '-D', RUTAS.pgDatos, '-m', 'fast', '-w', '-t', '20'], { sinSalida: true });
 }
 
 function direccionesRed(puerto) {
@@ -184,6 +190,7 @@ async function principal() {
 
   const puerto = Number(config.puerto) || 3000;
   Object.assign(process.env, {
+    DOTENV_CONFIG_QUIET: 'true',
     NODE_ENV: 'production',
     PORT: String(puerto),
     DATABASE_URL: `postgresql://postgres@127.0.0.1:${puertoBd}/sara`,

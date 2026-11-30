@@ -12,6 +12,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { execFileSync, execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -37,7 +38,12 @@ paso('Limpiando dist-escritorio');
 const datosPrevios = path.join(SALIDA, 'datos');
 const respaldoDatos = path.join(RAIZ, 'dist-escritorio', 'datos-respaldo');
 if (fs.existsSync(datosPrevios)) fs.renameSync(datosPrevios, respaldoDatos);
-fs.rmSync(SALIDA, { recursive: true, force: true });
+// Se vacía el contenido (no la carpeta): en Windows una ventana abierta en SARA impide borrarla
+fs.mkdirSync(SALIDA, { recursive: true });
+for (const hijo of fs.readdirSync(SALIDA)) {
+  if (hijo === 'SARA.config.json') continue; // se conserva la configuración que haya editado el usuario
+  fs.rmSync(path.join(SALIDA, hijo), { recursive: true, force: true });
+}
 fs.rmSync(TEMPORAL, { recursive: true, force: true });
 fs.mkdirSync(path.join(SALIDA, 'app'), { recursive: true });
 fs.mkdirSync(TEMPORAL, { recursive: true });
@@ -72,8 +78,12 @@ for (const dll of ['vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll']) {
 paso('Idioma español para leer los comprobantes (sin internet al usar SARA)');
 const tessdata = path.join(SALIDA, 'app', 'tessdata');
 fs.mkdirSync(tessdata, { recursive: true });
-const cacheLocal = path.join(process.env.TEMP || '', 'sara-tessdata', 'spa.traineddata');
-if (fs.existsSync(cacheLocal)) {
+// Se guarda una copia en dist-escritorio/tessdata-cache para no descargarlo en cada construcción
+const cacheConstruccion = path.join(RAIZ, 'dist-escritorio', 'tessdata-cache', 'spa.traineddata');
+const cacheLocal = [cacheConstruccion, path.join(process.env.TEMP || '', 'sara-tessdata', 'spa.traineddata')].find((f) =>
+  fs.existsSync(f)
+);
+if (cacheLocal) {
   fs.copyFileSync(cacheLocal, path.join(tessdata, 'spa.traineddata'));
 } else {
   const script = path.join(TEMPORAL, 'idioma.mjs');
@@ -86,11 +96,23 @@ if (fs.existsSync(cacheLocal)) {
   fs.copyFileSync(script, copia);
   try {
     correr('node _idioma.mjs', backendSalida);
+  } catch {
+    // Plan B: el mismo archivo que usa tesseract.js (modelo LSTM), bajado con curl y descomprimido
+    console.log('tesseract.js no pudo descargar el idioma; se intenta con curl.');
+    const gz = path.join(TEMPORAL, 'spa.traineddata.gz');
+    execFileSync(
+      'curl',
+      ['-sSfL', '--retry', '3', '-o', gz, 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/spa/4.0.0_best_int/spa.traineddata.gz'],
+      { stdio: 'inherit' }
+    );
+    fs.writeFileSync(path.join(tessdata, 'spa.traineddata'), zlib.gunzipSync(fs.readFileSync(gz)));
   } finally {
     fs.rmSync(copia, { force: true });
   }
 }
 if (!fs.existsSync(path.join(tessdata, 'spa.traineddata'))) throw new Error('No se pudo preparar spa.traineddata.');
+fs.mkdirSync(path.dirname(cacheConstruccion), { recursive: true });
+fs.copyFileSync(path.join(tessdata, 'spa.traineddata'), cacheConstruccion);
 
 paso('SARA.exe (Node SEA)');
 const blob = path.join(TEMPORAL, 'sara.blob');
