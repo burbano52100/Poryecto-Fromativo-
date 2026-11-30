@@ -94,3 +94,10 @@ El frontend se despliega automáticamente en cada `push` a la rama `main` a trav
 `.github/workflows/ci.yml` corre en cada push a `main` y en cada pull request:
 - **Backend:** `npm ci`, `npm run lint`, `npm run build` y `npm test` contra un servicio `postgres:16` (`DATABASE_URL_TEST` apunta a `gastrosena_test`).
 - **Frontend:** `npm ci`, `npm run lint`, `npm run build` y `npm test`.
+
+## Versión de escritorio (SARA.exe, ADR 035)
+En un Windows con Node.js 22+, PostgreSQL instalado y `npm ci` hecho en `backend/` y `frontend/`:
+```bash
+node escritorio/construir.mjs
+```
+El resultado queda en `dist-escritorio/SARA`. Esa carpeta se copia completa al computador del comedor y se abre `SARA.exe`; las instrucciones para el usuario están en `LEEME.txt`. Si PostgreSQL no está en `C:\Program Files\PostgreSQL\17`, se indica con `SARA_PG_DIR`.

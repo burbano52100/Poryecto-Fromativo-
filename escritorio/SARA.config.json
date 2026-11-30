@@ -1,0 +1,19 @@
+{
+  "_ayuda": "Cambia estos valores antes de abrir SARA.exe por primera vez. Las claves del encargado y del coordinador solo se usan para crear esas cuentas la primera vez; después se cambian desde el sitio web.",
+  "puerto": 3000,
+  "puerto_base_de_datos": 5433,
+  "abrir_navegador": true,
+  "datos_demo": false,
+  "encargado": {
+    "documento": "1000000001",
+    "clave": "Encargado2026",
+    "nombre": "Encargado del comedor",
+    "correo": "encargado@sara.local"
+  },
+  "coordinador": {
+    "documento": "1000000002",
+    "clave": "Coordinador2026",
+    "nombre": "Coordinación académica",
+    "correo": "coordinador@sara.local"
+  }
+}

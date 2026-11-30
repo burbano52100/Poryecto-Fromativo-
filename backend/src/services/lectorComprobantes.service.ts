@@ -25,8 +25,10 @@ type Lector = (imagen: Buffer) => Promise<LecturaOcr>;
 let worker: Promise<Worker> | null = null;
 
 const obtenerWorker = (): Promise<Worker> => {
-  // Un solo worker para todo el proceso: crearlo tarda ~1 s y descarga una vez el idioma español
-  worker ??= createWorker('spa', 1, { cachePath: path.join(os.tmpdir(), 'sara-tessdata') }).catch((error) => {
+  // Un solo worker para todo el proceso: crearlo tarda ~1 s y descarga una vez el idioma español.
+  // SARA_TESSDATA apunta a una carpeta que ya trae spa.traineddata (versión de escritorio, sin internet).
+  const cachePath = process.env.SARA_TESSDATA || path.join(os.tmpdir(), 'sara-tessdata');
+  worker ??= createWorker('spa', 1, { cachePath }).catch((error) => {
     worker = null;
     throw error;
   });

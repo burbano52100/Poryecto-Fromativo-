@@ -1,0 +1,33 @@
+SARA - Sistema Automatizado de Solicitud de Almuerzos
+Versión de escritorio para Windows (64 bits)
+=====================================================
+
+CÓMO USARLO
+1. Copia la carpeta SARA completa al computador del comedor (por ejemplo en C:\SARA).
+   No muevas SARA.exe fuera de la carpeta: necesita las carpetas app y pgsql.
+2. Antes de la primera vez, abre SARA.config.json con el Bloc de notas y cambia el documento
+   y la clave del encargado y del coordinador. Con "datos_demo": true se cargan usuarios de
+   prueba (clave demo123) para una demostración.
+3. Abre SARA.exe. La primera vez tarda un poco más porque crea la base de datos.
+   Se abre el navegador en http://localhost:3000. Si Windows pregunta por el firewall,
+   permite el acceso en redes privadas para que entren los celulares.
+4. Entra con el documento y la clave del encargado o del coordinador de SARA.config.json.
+
+DESDE LOS CELULARES
+La ventana de SARA muestra direcciones como http://192.168.1.20:3000. Cualquier celular
+conectado a la misma red Wi-Fi entra escribiendo esa dirección en el navegador.
+El computador debe quedar encendido y con la ventana de SARA abierta.
+
+PARA CERRAR
+Cierra la ventana negra de SARA o pulsa Ctrl+C. La base de datos se apaga sola.
+
+DÓNDE QUEDAN LOS DATOS
+En la carpeta datos. Para hacer una copia de seguridad, cierra SARA y copia esa carpeta.
+No la borres: ahí están todos los usuarios, ventas e inventario.
+
+PROBLEMAS FRECUENTES
+- "El puerto está ocupado": otro programa usa el 3000 o el 5433. Cambia "puerto" o
+  "puerto_base_de_datos" en SARA.config.json.
+- El celular no abre la página: revisa que esté en la misma red Wi-Fi y que el firewall de
+  Windows permita SARA en redes privadas.
+- El registro de la base de datos está en datos\postgres.log.

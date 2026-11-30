@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import express, { Express } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -40,8 +42,25 @@ export const createApp = (): Express => {
   // 1. Confianza en el proxy inverso (Render, Heroku, Cloudflare)
   app.set('trust proxy', 1);
 
-  // 2. Encabezados de seguridad HTTP
-  app.use(helmet());
+  // Versión de escritorio (SARA.exe): el mismo servidor entrega el sitio web desde esta carpeta
+  const carpetaSitio = process.env.SARA_FRONTEND_DIR;
+  const sirveSitio = !!carpetaSitio && fs.existsSync(path.join(carpetaSitio, 'index.html'));
+
+  // 2. Encabezados de seguridad HTTP. Cuando el servidor entrega el sitio por http (en la red del
+  //    comedor), la CSP no puede pedir "upgrade-insecure-requests": el celular intentaría https y fallaría.
+  app.use(
+    sirveSitio
+      ? helmet({
+          contentSecurityPolicy: {
+            useDefaults: true,
+            directives: { 'upgrade-insecure-requests': null, 'img-src': ["'self'", 'data:', 'blob:', 'https:'] },
+          },
+          strictTransportSecurity: false,
+          crossOriginOpenerPolicy: false,
+          originAgentCluster: false,
+        })
+      : helmet()
+  );
 
   // 3. Orígenes permitidos para CORS
   const configuredOrigin = process.env.FRONTEND_URL;
@@ -53,25 +72,30 @@ export const createApp = (): Express => {
     allowedOrigins.push(configuredOrigin);
   }
 
+  const opcionesCors = {
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'ngrok-skip-browser-warning', 'X-Nombre-Archivo'],
+    // Nombre del archivo en las descargas de Excel y PDF
+    exposedHeaders: ['Content-Disposition'],
+    credentials: true,
+  };
+
   app.use(
-    cors({
-      origin: (origin, callback) => {
-        // Allow requests without Origin (e.g., curl, mobile apps)
-        if (!origin) {
-          return callback(null, true);
+    cors((req, callback) => {
+      const origin = req.headers.origin;
+      // Sin Origin (curl, apps) o en la lista permitida
+      let permitido = !origin || allowedOrigins.includes(origin);
+      // Cuando este servidor entrega el sitio, el navegador manda su propio origen (localhost o la IP
+      // del computador del comedor): se acepta si coincide con el host al que llegó la petición.
+      if (!permitido && sirveSitio && origin) {
+        try {
+          permitido = new URL(origin).host === req.headers.host;
+        } catch {
+          permitido = false;
         }
-        // Exact match against whitelist
-        if (allowedOrigins.includes(origin)) {
-          return callback(null, true);
-        }
-        // Reject others
-        return callback(new Error('Origin not allowed by CORS'), false);
-      },
-      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'ngrok-skip-browser-warning', 'X-Nombre-Archivo'],
-      // Nombre del archivo en las descargas de Excel y PDF
-      exposedHeaders: ['Content-Disposition'],
-      credentials: true,
+      }
+      if (!permitido) return callback(new Error('Origin not allowed by CORS'));
+      return callback(null, { ...opcionesCors, origin: true });
     })
   );
 
@@ -105,6 +129,11 @@ export const createApp = (): Express => {
   app.use('/api/cierres-caja', cierresCajaRoutes);
   app.use('/api/calificaciones', calificacionesRoutes);
   app.use('/api/reportes', reportesRoutes);
+
+  // 5b. Sitio web (solo en la versión de escritorio). Usa HashRouter, así que basta con index.html.
+  if (sirveSitio && carpetaSitio) {
+    app.use(express.static(carpetaSitio, { index: 'index.html', maxAge: '1h' }));
+  }
 
   // 6. Manejo de rutas inexistentes (404)
   app.use((_req, res) => {

@@ -31,3 +31,6 @@ dist-ssr
 *.sln
 *.sw?
 gastrosena.db
+
+# Version de escritorio (SARA.exe)
+dist-escritorio/

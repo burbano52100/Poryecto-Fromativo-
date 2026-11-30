@@ -346,3 +346,14 @@ Este documento recopila las decisiones técnicas clave tomadas durante el desarr
   - Nuevo estado **Vencido** (fecha de vencimiento anterior a hoy), aparte de **Venciendo** (hoy o en los próximos 5 días).
   - **Avisos**: `GET /api/inventario/avisos` lista los materiales vencidos, por vencer y en el mínimo o por debajo, calculados al consultar. En Control de stock aparecen arriba en la tarjeta "Necesita atención", solo si hay alguno. Además se guardan alertas para el encargado: `stock_bajo` cuando una salida, una merma o un descuento por receta deja el stock en el mínimo o por debajo (solo al cruzar el límite, no en cada venta), y `material_vencido` o `material_por_vencer` una vez por material y fecha de vencimiento, revisados al arrancar y cada hora.
 - **Consecuencias**: el costo de las entradas viejas no se conoce (queda `NULL` en el kardex). El costo promedio solo cambia con entradas: corregirlo a mano sigue siendo posible editando el material.
+
+## ADR 035: Versión de escritorio en SARA.exe
+- **Fecha**: 2026-11-29
+- **Estado**: Aceptada (convive con el despliegue en Render y GitHub Pages)
+- **Contexto**: Se pidió poder correr SARA con un solo ejecutable en el computador del comedor, sin instalar Node.js ni PostgreSQL y sin depender de internet.
+- **Decisión**:
+  - `node escritorio/construir.mjs` arma la carpeta `dist-escritorio/SARA`: `SARA.exe` (Node SEA con `escritorio/sara.cjs`), `app/backend` (dist y dependencias de producción), `app/public` (el sitio web compilado con `VITE_API_URL=/api` y base `/`), `app/tessdata` (idioma español del OCR), `pgsql/` (bin, lib y share de un PostgreSQL instalado) y `SARA.config.json`.
+  - Al abrirlo, `SARA.exe` crea la base la primera vez (`initdb` con datos en `datos/postgres`, solo en 127.0.0.1), la enciende, aplica las migraciones, crea el encargado y el coordinador de `SARA.config.json`, carga los datos demo si `datos_demo` es `true`, inicia el servidor y abre el navegador. Al cerrar la ventana apaga PostgreSQL.
+  - Con `SARA_FRONTEND_DIR` el backend entrega también el sitio web, acepta peticiones cuyo `Origin` coincide con el host al que llegaron (localhost o la IP del computador en la red) y quita de la CSP `upgrade-insecure-requests` y HSTS, porque en la red del comedor se entra por http. Sin esa variable, todo funciona igual que antes.
+  - `SARA_TESSDATA` le dice al lector de comprobantes dónde está `spa.traineddata`, así no necesita internet.
+- **Consecuencias**: los celulares solo entran si están en la misma red Wi-Fi y el computador queda encendido con la ventana abierta. La carpeta pesa unos 350 MB. El JWT se firma con un secreto que se genera una vez en `datos/secreto.txt`. Las copias de seguridad son copiar la carpeta `datos` con SARA cerrado.
