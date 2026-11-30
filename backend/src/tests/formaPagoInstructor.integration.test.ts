@@ -45,14 +45,14 @@ const deudaAnterior = async (monto: number) =>
     .rows[0].id as string;
 
 beforeAll(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   await cleanDatabase();
   encargado = await crearUsuario('Encargado Formas de Pago', '8600000001', 'encargado');
   instructor = await crearUsuario('Instructor Formas de Pago', '8600000002', 'instructor');
 });
 
 beforeEach(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   await pool.query(
     'TRUNCATE TABLE ventas, menus_dia, deudas, pagos_deuda, movimientos_kardex, alertas, cierres_caja RESTART IDENTITY CASCADE;'
   );

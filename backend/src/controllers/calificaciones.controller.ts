@@ -9,12 +9,15 @@ import { rangoCampos, resolverRango } from '../utils/rango.js';
 
 /**
  * Calificación del almuerzo (ADR 022). Aprendices e instructores califican el almuerzo del día
- * solo si lo reservaron; una vez por menú, y pueden editarla hasta el final de ese día (Colombia).
+ * después de recibirlo (ADR 036: la entrega de las 12 m, ADR 029); una vez por menú, y pueden
+ * editarla hasta el final de ese día (Colombia).
  * El encargado ve las calificaciones de forma anónima: nunca recibe el nombre de quien califica.
  */
 type Queryable = Pick<pg.PoolClient, 'query'>;
 
 export const MAX_COMENTARIO = 300;
+
+export const MENSAJE_SIN_ENTREGA = 'Podrás calificar el almuerzo cuando lo recibas.';
 
 const calificacionSchema = z.object({
   estrellas: z
@@ -38,7 +41,7 @@ const crearSchema = calificacionSchema.extend({
 async function menuReservadoHoy(db: Queryable, usuarioId: string) {
   const res = await db.query(
     `SELECT m.id, m.nombre, TO_CHAR(m.fecha, 'YYYY-MM-DD') AS fecha,
-            c.id AS calificacion_id, c.estrellas, c.comentario
+            v.entregado_en, c.id AS calificacion_id, c.estrellas, c.comentario
      FROM ventas v
      JOIN menus_dia m ON m.id = v.menu_id
      LEFT JOIN calificaciones_almuerzo c ON c.menu_id = m.id AND c.usuario_id = v.usuario_id
@@ -57,6 +60,14 @@ export const getCalificacionHoy = async (req: AuthenticatedRequest, res: Respons
     const menu = await menuReservadoHoy(pool, req.user!.id);
     if (!menu) {
       return res.json({ puede_calificar: false, motivo: 'Solo puedes calificar el almuerzo del día si lo reservaste.', menu: null, calificacion: null });
+    }
+    if (!menu.entregado_en) {
+      return res.json({
+        puede_calificar: false,
+        motivo: MENSAJE_SIN_ENTREGA,
+        menu: { id: menu.id, nombre: menu.nombre, fecha: menu.fecha },
+        calificacion: null,
+      });
     }
     return res.json({
       puede_calificar: true,
@@ -78,6 +89,7 @@ export const crearCalificacion = async (req: AuthenticatedRequest, res: Response
     if (!menu || menu.id !== data.menu_id) {
       throw new AppError('Solo puedes calificar el almuerzo de hoy si lo reservaste o consumiste.', 403);
     }
+    if (!menu.entregado_en) throw new AppError(MENSAJE_SIN_ENTREGA, 403);
     if (menu.calificacion_id) {
       throw new AppError('Ya calificaste el almuerzo de hoy: puedes editar tu calificación hasta el final del día.', 409);
     }

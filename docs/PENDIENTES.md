@@ -1,6 +1,6 @@
 # Pendientes para completar SARA
 
-Estado al **29 de noviembre de 2026**, en `main` (Fase 10: visitas canceladas, cierre de menús e inventario). Lo ya hecho está en [PROGRESO.md](PROGRESO.md) y las decisiones en [DECISIONES.md](DECISIONES.md) (ADR 001 a 034).
+Estado al **30 de noviembre de 2026**, en `main` (Fase 10 y ADR 035 y 036: SARA.exe, reservas de 7 a 9 a. m. y calificación del almuerzo). Lo ya hecho está en [PROGRESO.md](PROGRESO.md) y las decisiones en [DECISIONES.md](DECISIONES.md) (ADR 001 a 036).
 
 ## Resultado de la última verificación (29 de noviembre)
 
@@ -19,6 +19,9 @@ Estado al **29 de noviembre de 2026**, en `main` (Fase 10: visitas canceladas, c
 - **Visitas institucionales**: se pueden cancelar con motivo, y el botón para marcarlas realizadas volvió a la pantalla (ADR 032).
 - **Cierre de menús**: los menús de días pasados se cierran solos y no se pueden reservar ni reabrir (ADR 033).
 - **Inventario**: stock y mínimo con 3 decimales, costo promedio ponderado, estado Vencido y avisos de stock bajo y de vencimiento (ADR 034).
+- **Horario de reservas**: de 7:00 a 9:00 a. m., como trabaja el comedor (ADR 036).
+- **Calificar el almuerzo**: tarjeta para el aprendiz y el instructor después de recibirlo, y sección Calificaciones para el encargado (ADR 036).
+- **SARA.exe**: versión de escritorio con PostgreSQL propio (ADR 035).
 - **Documentación**: los ADR 017 a 023 ya están escritos; `API.md`, `BASE_DE_DATOS.md` y `PROGRESO.md` están al día.
 
 ---

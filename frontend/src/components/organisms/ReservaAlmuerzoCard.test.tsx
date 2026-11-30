@@ -23,7 +23,7 @@ const menu = (overrides: Partial<MenuActivo> = {}): MenuActivo => ({
   precio_aplicable: 5000,
   es_beneficiario: false,
   mi_reserva: null,
-  horario: { abre: '07:00', cierra: '21:00', abierto: true },
+  horario: { abre: '07:00', cierra: '09:00', abierto: true },
   reservable: true,
   motivo_no_reservable: null,
   ...overrides,
@@ -246,9 +246,9 @@ describe('Reserva de almuerzo del aprendiz', () => {
   });
 
   it('fuera de horario deshabilita el botón y explica el motivo', async () => {
-    const motivo = 'Las reservas de almuerzo solo se reciben de 7:00 a. m. a 9:00 p. m. (hora de Colombia).';
+    const motivo = 'Las reservas de almuerzo solo se reciben de 7:00 a. m. a 9:00 a. m. (hora de Colombia).';
     vi.spyOn(apiClient, 'get').mockResolvedValue(
-      respuesta(menu({ reservable: false, motivo_no_reservable: motivo, horario: { abre: '07:00', cierra: '21:00', abierto: false } }))
+      respuesta(menu({ reservable: false, motivo_no_reservable: motivo, horario: { abre: '07:00', cierra: '09:00', abierto: false } }))
     );
     renderTarjeta();
 

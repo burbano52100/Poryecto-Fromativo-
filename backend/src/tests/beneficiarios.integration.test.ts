@@ -24,7 +24,7 @@ const fijarCupo = (cupo: number) =>
   pool.query("UPDATE configuracion SET valor = $1::jsonb WHERE clave = 'beneficiarios_cupo_maximo';", [JSON.stringify(cupo)]);
 
 beforeAll(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   await cleanDatabase();
   const fichaId = await crearFicha('2847251');
   encargado = await crearUsuario('Encargado', '8100000001', 'encargado');
@@ -35,7 +35,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   await pool.query('TRUNCATE TABLE beneficios, alertas, ventas, menus_dia RESTART IDENTITY CASCADE;');
   await pool.query('UPDATE usuarios SET es_beneficiario = false;');
   await restablecerConfiguracion();

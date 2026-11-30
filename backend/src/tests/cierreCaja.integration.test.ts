@@ -21,7 +21,7 @@ const auth = (u: UsuarioTest) => ({ Authorization: `Bearer ${u.token}` });
 const HOY = () => fechaRelativa(0);
 
 beforeAll(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   await cleanDatabase();
   fichaId = await crearFicha('2950001');
   encargado = await crearUsuario('Encargada Caja', '8300000001', 'encargado');

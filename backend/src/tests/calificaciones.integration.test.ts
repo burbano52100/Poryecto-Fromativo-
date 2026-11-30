@@ -13,27 +13,43 @@ let encargado: UsuarioTest;
 let aprendiz: UsuarioTest;
 let instructor: UsuarioTest;
 let sinReserva: UsuarioTest;
+let sinEntregar: UsuarioTest;
 let menuHoy: string;
 
 const auth = (u: UsuarioTest) => ({ Authorization: `Bearer ${u.token}` });
 const calificar = (u: UsuarioTest, body: object) => request(app).post('/api/calificaciones').set(auth(u)).send(body);
 
 beforeAll(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   await cleanDatabase();
   encargado = await crearUsuario('Encargado', '8600000001', 'encargado');
   aprendiz = await crearUsuario('Aprendiz Calificador', '8600000002', 'aprendiz');
   instructor = await crearUsuario('Instructor Calificador', '8600000003', 'instructor');
   sinReserva = await crearUsuario('Sin Reserva', '8600000004', 'aprendiz');
+  sinEntregar = await crearUsuario('Sin Entregar', '8600000005', 'aprendiz');
   menuHoy = await crearMenu('Bandeja del día');
-  for (const u of [aprendiz, instructor]) {
+  for (const u of [aprendiz, instructor, sinEntregar]) {
     assert.strictEqual((await request(app).post('/api/consumos/reservar').set(auth(u)).send({})).status, 201);
   }
+  // Se califica después de recibir el almuerzo (ADR 036)
+  await pool.query(
+    "UPDATE ventas SET estado_pago = 'pagado', entregado_en = NOW() WHERE usuario_id = ANY($1::uuid[]);",
+    [[aprendiz.id, instructor.id]]
+  );
 });
 
 afterAll(() => restaurarReloj());
 
 describe('Calificación del almuerzo', () => {
+  it('quien reservó pero aún no recibe el almuerzo todavía no puede calificar', async () => {
+    const estado = await request(app).get('/api/calificaciones/hoy').set(auth(sinEntregar));
+    assert.strictEqual(estado.body.puede_calificar, false);
+    assert.strictEqual(estado.body.motivo, 'Podrás calificar el almuerzo cuando lo recibas.');
+    assert.strictEqual(estado.body.menu.id, menuHoy);
+    const res = await calificar(sinEntregar, { menu_id: menuHoy, estrellas: 5 });
+    assert.strictEqual(res.status, 403);
+  });
+
   it('solo califica quien reservó el almuerzo de hoy', async () => {
     const estado = await request(app).get('/api/calificaciones/hoy').set(auth(sinReserva));
     assert.strictEqual(estado.body.puede_calificar, false);

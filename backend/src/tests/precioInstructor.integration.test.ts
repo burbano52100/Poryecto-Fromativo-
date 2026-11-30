@@ -26,7 +26,7 @@ const deudaDe = async (usuarioId: string) =>
   );
 
 beforeAll(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   await cleanDatabase();
   encargado = await crearUsuario('Encargado Precios', '8500000001', 'encargado');
   aprendiz = await crearUsuario('Aprendiz Precios', '8500000002', 'aprendiz', { fichaId: await crearFicha('2950001') });
@@ -34,7 +34,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   await pool.query('TRUNCATE TABLE ventas, menus_dia, deudas, movimientos_kardex, alertas RESTART IDENTITY CASCADE;');
 });
 

@@ -38,7 +38,7 @@ const iniciarSesion = async (document: string) => {
 };
 
 beforeAll(async () => {
-  fijarHoraBogota(11);
+  fijarHoraBogota(8);
   await cleanDatabase();
   const hash = await bcrypt.hash(PASSWORD, 10);
   await pool.query(

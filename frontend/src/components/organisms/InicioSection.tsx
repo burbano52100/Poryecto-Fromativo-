@@ -2,6 +2,7 @@ import { Chip } from '@heroui/react';
 import { Award } from 'lucide-react';
 import type { User } from '../../schemas/auth.schema';
 import { ReservaAlmuerzoCard } from './ReservaAlmuerzoCard';
+import { CalificarAlmuerzoCard } from './CalificarAlmuerzoCard';
 import { useMenuActivo } from '../../hooks/useMenu';
 
 export interface InicioSectionProps {
@@ -39,6 +40,7 @@ export const InicioSection = ({ user }: InicioSectionProps) => {
       </div>
 
       <ReservaAlmuerzoCard user={user} />
+      <CalificarAlmuerzoCard />
     </div>
   );
 };

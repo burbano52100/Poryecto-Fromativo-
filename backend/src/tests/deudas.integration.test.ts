@@ -46,14 +46,14 @@ const estadosVentas = async () => {
 };
 
 beforeAll(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   await cleanDatabase();
   encargado = await crearUsuario('Encargado', '8300000001', 'encargado');
   instructor = await crearUsuario('Instructor Deudor', '8300000002', 'instructor');
 });
 
 beforeEach(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   await pool.query('TRUNCATE TABLE pagos_deuda, ventas, deudas, menus_dia RESTART IDENTITY CASCADE;');
 });
 

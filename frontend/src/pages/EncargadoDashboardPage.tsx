@@ -13,6 +13,7 @@ import { InventarioSection } from '../components/organisms/InventarioSection';
 import { GruposSection } from '../components/organisms/GruposSection';
 import { BuzonSugerenciasEncargadoSection } from '../components/organisms/BuzonSugerenciasEncargadoSection';
 import { VisitasInstitucionalesSection } from '../components/organisms/VisitasInstitucionalesSection';
+import { CalificacionesSection } from '../components/organisms/CalificacionesSection';
 import { ComprobantesSection } from '../components/organisms/ComprobantesSection';
 import { CierreCajaSection } from '../components/organisms/CierreCajaSection';
 
@@ -91,6 +92,7 @@ export const EncargadoDashboardPage = ({
 
       {/* 8. VISITAS INSTITUCIONALES */}
       {activeSection === 'visitas' && <VisitasInstitucionalesSection />}
+      {activeSection === 'calificaciones' && <CalificacionesSection />}
     </DashboardLayout>
   );
 };

@@ -23,7 +23,7 @@ No hay perfil de invitado: los almuerzos de personas externas los registra el en
 
 **Cada menú sirve solo su día (ADR 033)**: al terminar el día, el menú que quedó activo se cierra solo y ya no se puede reservar ni reabrir. **Inventario (ADR 034)**: el stock lleva 3 decimales, cada compra deja el costo del material en el promedio ponderado y Control de stock avisa de lo vencido, lo que está por vencer y lo que bajó del mínimo.
 
-El login pide **solo documento y contraseña**: el rol sale de la base de datos y el sitio web abre el panel correspondiente. Las reservas se reciben de **7:00 a. m. a 9:00 p. m.** (hora de Colombia).
+El login pide **solo documento y contraseña**: el rol sale de la base de datos y el sitio web abre el panel correspondiente. Las reservas se reciben de **7:00 a. m. a 9:00 a. m.** (hora de Colombia).
 
 ## Requisitos
 

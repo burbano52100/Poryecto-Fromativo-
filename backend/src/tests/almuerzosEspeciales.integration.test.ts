@@ -51,7 +51,7 @@ const crearPedido = async (cambios: Record<string, unknown> = {}) => {
 };
 
 beforeAll(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   await cleanDatabase();
   encargado = await crearUsuario('Encargado Especiales', '8400000001', 'encargado');
   aprendiz = await crearUsuario('Aprendiz Especiales', '8400000002', 'aprendiz');
@@ -67,7 +67,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   await pool.query('TRUNCATE TABLE almuerzos_especiales, movimientos_kardex, alertas RESTART IDENTITY CASCADE;');
   await pool.query('UPDATE materiales SET stock_actual = 10 WHERE id = $1;', [arroz]);
   await pool.query('UPDATE materiales SET stock_actual = 5 WHERE id = $1;', [pollo]);

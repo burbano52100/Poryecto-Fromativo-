@@ -58,7 +58,7 @@ const venta = async (id: string) =>
   (await pool.query('SELECT estado, estado_pago, metodo_pago, vence_en FROM ventas WHERE id = $1;', [id])).rows[0];
 
 beforeAll(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   await cleanDatabase();
   const ficha = await crearFicha('3312744');
   encargado = await crearUsuario('Encargada QR', '8700000001', 'encargado');
@@ -73,7 +73,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   falloOcr = false;
   await pool.query(
     'TRUNCATE TABLE comprobantes_pago, ventas, menus_dia, deudas, movimientos_kardex, alertas, auditoria, cierres_caja RESTART IDENTITY CASCADE;'

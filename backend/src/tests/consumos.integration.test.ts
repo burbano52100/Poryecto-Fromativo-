@@ -42,7 +42,7 @@ const contarVentas = async (): Promise<number> => {
 };
 
 beforeAll(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   await cleanDatabase();
 
   const users = await pool.query(
@@ -57,7 +57,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   await pool.query('TRUNCATE TABLE ventas, deudas, menus_dia RESTART IDENTITY CASCADE;');
 });
 
@@ -152,19 +152,19 @@ describe('POST /api/consumos/reservar: horario y roles', () => {
     assert.strictEqual(await contarVentas(), 0);
   });
 
-  it('rechaza con 409 una reserva a las 9:00 p. m. en punto', async () => {
+  it('rechaza con 409 una reserva a las 9:00 a. m. en punto', async () => {
     await crearMenu('Activo', 'activo');
-    fijarHoraBogota(21, 0);
+    fijarHoraBogota(9, 0);
     const res = await reservar(aprendizToken);
     assert.strictEqual(res.status, 409);
-    assert.match(res.body.message, /7:00 a\. m\. a 9:00 p\. m\./);
+    assert.match(res.body.message, /7:00 a\. m\. a 9:00 a\. m\./);
   });
 
-  it('acepta reservas desde las 7:00 a. m. y hasta las 8:59 p. m.', async () => {
+  it('acepta reservas desde las 7:00 a. m. y hasta las 8:59 a. m.', async () => {
     await crearMenu('Activo', 'activo');
     fijarHoraBogota(7, 0);
     assert.strictEqual((await reservar(aprendizToken)).status, 201);
-    fijarHoraBogota(20, 59);
+    fijarHoraBogota(8, 59);
     assert.strictEqual((await reservar(beneficiarioToken)).status, 201);
   });
 
@@ -250,10 +250,10 @@ describe('GET /api/menus/activo', () => {
 
   it('no es reservable fuera de horario', async () => {
     await crearMenuDelDia('Menú de hoy');
-    fijarHoraBogota(22);
+    fijarHoraBogota(12);
     const res = await request(app).get('/api/menus/activo').set('Authorization', `Bearer ${aprendizToken}`);
     assert.strictEqual(res.body.horario.abierto, false);
     assert.strictEqual(res.body.reservable, false);
-    assert.match(res.body.motivo_no_reservable, /9:00 p\. m\./);
+    assert.match(res.body.motivo_no_reservable, /9:00 a\. m\./);
   });
 });

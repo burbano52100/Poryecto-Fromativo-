@@ -44,7 +44,7 @@ const crearMaterial = async (nombre: string, codigo: string, stockInicial: numbe
   ).rows[0].id as string;
 
 beforeAll(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   await cleanDatabase();
   encargado = await crearUsuario('Encargada Cocina', '8200000001', 'encargado');
   aprendiz = await crearUsuario('Aprendiz Receta', '8200000002', 'aprendiz', { fichaId: await crearFicha('2900001') });
@@ -60,7 +60,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  fijarHoraBogota(12);
+  fijarHoraBogota(8);
   await pool.query('TRUNCATE TABLE ventas, menus_dia, almuerzos_invitados, movimientos_kardex, alertas, deudas, cierres_caja RESTART IDENTITY CASCADE;');
   await pool.query('UPDATE materiales SET stock_actual = 10 WHERE id = $1;', [arroz]);
   await pool.query('UPDATE materiales SET stock_actual = 5 WHERE id = $1;', [pollo]);

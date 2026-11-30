@@ -24,6 +24,7 @@ import {
   UserPlus,
   Users,
   Utensils,
+  Star,
 } from 'lucide-react';
 import { Button, Drawer, Separator } from '@heroui/react';
 import type { User as UserType } from '../../schemas/auth.schema';
@@ -53,6 +54,7 @@ export type SectionType =
   | 'inventario'
   | 'grupos'
   | 'visitas'
+  | 'calificaciones'
   // Coordinador
   | 'solicitudes'
   | 'usuarios'
@@ -140,6 +142,7 @@ export const Sidebar = ({
         { id: 'grupos', label: 'Grupos', icon: <Users /> },
         { id: 'visitas', label: 'Visitas institucionales', icon: <Building2 /> },
         { id: 'sugerencias', label: 'Buzón de sugerencias', icon: <Mail />, badge: sugerenciasPendientes },
+        { id: 'calificaciones', label: 'Calificaciones', icon: <Star /> },
       ]
     : isCoordinador
       ? [

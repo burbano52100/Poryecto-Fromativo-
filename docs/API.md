@@ -94,7 +94,7 @@ En cada petición se verifica el JWT y se consulta al usuario en la base de dato
     "precio_aplicable": 0,
     "es_beneficiario": true,
     "mi_reserva": { "id": "uuid", "estado_pago": "gratis", "precio": 0 },
-    "horario": { "abre": "07:00", "cierra": "21:00", "abierto": true },
+    "horario": { "abre": "07:00", "cierra": "09:00", "abierto": true },
     "reservable": false,
     "motivo_no_reservable": "Ya tienes tu almuerzo reservado para este menú."
   }
@@ -124,7 +124,7 @@ Los menús `activo` o `agotado` con fecha anterior a hoy pasan solos a `completa
 
 ### `POST /api/consumos/reservar`
 - **Rol requerido**: `aprendiz` o `instructor` (el `encargado` recibe `403`).
-- **Horario**: de 7:00 a. m. a 9:00 p. m. Fuera de ese horario responde `409` con `{ "fuera_de_horario": true }`.
+- **Horario**: de 7:00 a. m. a 9:00 a. m. (ADR 036). Fuera de ese horario responde `409` con `{ "fuera_de_horario": true }`.
 - **Body**: `{ "menu_id": "uuid", "forma_pago": "qr | fiado" }`. Opcional: sin `menu_id` se usa el menú activo de hoy; sin `forma_pago`, QR. Solo el instructor puede enviar `fiado` (ADR 028); otro rol recibe `403` y un valor distinto, `400`.
 - **Precio**: lo fija siempre el servidor; cualquier precio enviado por el cliente se ignora.
 
@@ -618,8 +618,8 @@ Todas las rutas requieren rol `encargado`.
 
 | Método | Ruta | Rol | Descripción |
 |---|---|---|---|
-| `GET` | `/hoy` | aprendiz, instructor | El menú de hoy que reservó y su calificación, si ya la dio. |
-| `POST` | `/` | aprendiz, instructor | `{ menu_id, estrellas (1 a 5), comentario? }`. Una por menú. |
+| `GET` | `/hoy` | aprendiz, instructor | El menú de hoy y su calificación. `puede_calificar` es `false` con `motivo` hasta que recibe el almuerzo (ADR 036). |
+| `POST` | `/` | aprendiz, instructor | `{ menu_id, estrellas (1 a 5), comentario? }`. Una por menú, después de recibir el almuerzo (`403` antes). |
 | `PUT` | `/:id` | aprendiz, instructor | Edita la calificación hasta el final de ese día. |
 | `GET` | `/` | encargado | Promedio y comentarios por menú, sin el nombre de quien calificó. |
 

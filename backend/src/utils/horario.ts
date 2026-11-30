@@ -1,16 +1,17 @@
 /**
- * Horario de reservas de almuerzo: 7:00 a. m. a 9:00 p. m., hora de Colombia.
+ * Horario de reservas de almuerzo: 7:00 a. m. a 9:00 a. m., hora de Colombia. Con lo vendido en esas
+ * dos horas gastronomía sabe cuánto cocinar, y el almuerzo se entrega a las 12 m.
  * Se calcula con el reloj del servidor (Date) para poder fijarlo en los tests.
  */
 export const ZONA_HORARIA = 'America/Bogota';
 
-export const HORARIO_RESERVA = { abre: '07:00', cierra: '21:00' } as const;
+export const HORARIO_RESERVA = { abre: '07:00', cierra: '09:00' } as const;
 
 const APERTURA_MIN = 7 * 60;
-const CIERRE_MIN = 21 * 60;
+const CIERRE_MIN = 9 * 60;
 
 export const MENSAJE_FUERA_DE_HORARIO =
-  'Las reservas de almuerzo solo se reciben de 7:00 a. m. a 9:00 p. m. (hora de Colombia).';
+  'Las reservas de almuerzo solo se reciben de 7:00 a. m. a 9:00 a. m. (hora de Colombia).';
 
 const minutosEnBogota = (fecha: Date): number => {
   const partes = new Intl.DateTimeFormat('en-US', {

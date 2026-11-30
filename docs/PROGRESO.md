@@ -216,3 +216,9 @@ Registro cronológico de tareas, fases, comandos ejecutados y resultados obtenid
 
 ### Verificación
 - Backend: 337 tests contra PostgreSQL. Frontend: 127 tests. Lint y build sin errores en los dos proyectos.
+
+## FASE 11: SARA.exe, horario de 7 a 9 a. m. y calificación del almuerzo
+- **Fecha**: 2026-11-29 a 2026-11-30
+- Versión de escritorio: `node escritorio/construir.mjs` arma `dist-escritorio/SARA` con SARA.exe y PostgreSQL portátil (ADR 035). Probada de punta a punta: primer y segundo arranque, ingreso por localhost y por la IP de la red.
+- Las reservas se reciben de 7:00 a 9:00 a. m. (ADR 036).
+- Calificación del almuerzo con pantalla: el aprendiz y el instructor califican después de recibirlo; el encargado ve los comentarios sin nombres en Calificaciones (ADR 036).

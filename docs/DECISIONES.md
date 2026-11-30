@@ -106,7 +106,7 @@ Este documento recopila las decisiones técnicas clave tomadas durante el desarr
 ## ADR 012: Horario de reservas validado en el servidor
 - **Fecha**: 2026-11-02
 - **Estado**: Aceptada
-- **Decisión**: `POST /api/consumos/reservar` solo acepta reservas de 7:00 a. m. a 9:00 p. m. (hora de Colombia) y responde `409` fuera de ese horario. `GET /api/menus/activo` informa `horario`, `reservable` y `motivo_no_reservable` para que el frontend deshabilite el botón con el motivo. Se usa el reloj de Node (`Date`) para poder fijarlo en los tests.
+- **Decisión**: `POST /api/consumos/reservar` solo acepta reservas de 7:00 a. m. a 9:00 p. m. (hora de Colombia; desde el ADR 036, de 7:00 a 9:00 a. m.) y responde `409` fuera de ese horario. `GET /api/menus/activo` informa `horario`, `reservable` y `motivo_no_reservable` para que el frontend deshabilite el botón con el motivo. Se usa el reloj de Node (`Date`) para poder fijarlo en los tests.
 
 ## ADR 013: PostgreSQL local, sin Docker
 - **Fecha**: 2026-11-02
@@ -357,3 +357,12 @@ Este documento recopila las decisiones técnicas clave tomadas durante el desarr
   - Con `SARA_FRONTEND_DIR` el backend entrega también el sitio web, acepta peticiones cuyo `Origin` coincide con el host al que llegaron (localhost o la IP del computador en la red) y quita de la CSP `upgrade-insecure-requests` y HSTS, porque en la red del comedor se entra por http. Sin esa variable, todo funciona igual que antes.
   - `SARA_TESSDATA` le dice al lector de comprobantes dónde está `spa.traineddata`, así no necesita internet.
 - **Consecuencias**: los celulares solo entran si están en la misma red Wi-Fi y el computador queda encendido con la ventana abierta. La carpeta pesa unos 350 MB. El JWT se firma con un secreto que se genera una vez en `datos/secreto.txt`. Las copias de seguridad son copiar la carpeta `datos` con SARA cerrado.
+
+## ADR 036: Reservas de 7 a 9 a. m. y calificación después de recibir el almuerzo
+- **Fecha**: 2026-11-30
+- **Estado**: Aceptada (cambia el horario del ADR 012 y amplía el ADR 022)
+- **Contexto**: El comedor confirmó que las reservas se reciben de 7:00 a 9:00 a. m.: con lo vendido en esas dos horas gastronomía sabe cuánto cocinar, y el almuerzo se entrega a las 12 m. El servidor aceptaba hasta las 9:00 p. m. La calificación del almuerzo (ADR 022) existía en la API pero no tenía pantalla, y se podía calificar con solo haber reservado, antes de comer.
+- **Decisión**:
+  - `HORARIO_RESERVA` pasa a `{ abre: '07:00', cierra: '09:00' }`. Fuera de ese horario la reserva responde `409` y el menú del día dice "Las reservas de almuerzo solo se reciben de 7:00 a. m. a 9:00 a. m.". El plazo de 15 minutos para subir el comprobante (ADR 027) sigue igual, así que una reserva de las 8:55 se puede pagar hasta las 9:10.
+  - Solo se califica el almuerzo después de recibirlo (`ventas.entregado_en`, ADR 029). Antes, `GET /api/calificaciones/hoy` responde `puede_calificar: false` con el motivo y `POST` responde `403`.
+  - Pantallas: en el inicio del aprendiz y del instructor aparece la tarjeta "¿Cómo estuvo el almuerzo?" con 1 a 5 estrellas y un comentario opcional, solo después de la entrega; se puede cambiar el mismo día. El encargado tiene la sección **Calificaciones** con los comentarios sin nombres, cuántas estrellas dan, el promedio por día y las calificaciones bajas.

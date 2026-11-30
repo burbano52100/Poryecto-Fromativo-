@@ -34,6 +34,7 @@ const TITULOS: Record<SectionType, string> = {
   inventario: 'Inventario',
   grupos: 'Grupos y fichas',
   visitas: 'Visitas institucionales',
+  calificaciones: 'Calificaciones del almuerzo',
   solicitudes: 'Solicitudes de cuenta',
   usuarios: 'Usuarios',
   gestionFichas: 'Fichas de formación',

@@ -8,6 +8,7 @@ import { ConsumosSection } from '../components/organisms/ConsumosSection';
 import { BuzonSugerenciasSection } from '../components/organisms/BuzonSugerenciasSection';
 import { PerfilSection } from '../components/organisms/PerfilSection';
 import { ReservaAlmuerzoCard } from '../components/organisms/ReservaAlmuerzoCard';
+import { CalificarAlmuerzoCard } from '../components/organisms/CalificarAlmuerzoCard';
 import { CifrasCuentaInstructor } from '../components/organisms/CifrasDelPerfil';
 import { ListSkeleton } from '../components/molecules/ListSkeleton';
 import { useMiCuenta } from '../hooks/useCartera';
@@ -33,6 +34,7 @@ export const InstructorDashboardPage = ({ user, onLogout }: InstructorDashboardP
           </div>
 
           <ReservaAlmuerzoCard user={user} permitirFiar />
+          <CalificarAlmuerzoCard />
         </div>
       )}
 
