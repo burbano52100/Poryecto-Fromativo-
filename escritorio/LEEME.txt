@@ -17,6 +17,14 @@ DESDE LOS CELULARES
 La ventana de SARA muestra direcciones como http://192.168.1.20:3000. Cualquier celular
 conectado a la misma red Wi-Fi entra escribiendo esa dirección en el navegador.
 El computador debe quedar encendido y con la ventana de SARA abierta.
+- En el celular no sirve "localhost": esa palabra apunta al propio celular. Usa la IP.
+- Conectar el celular al computador con el cable USB no lo pone en la misma red.
+  Los dos deben estar en el mismo Wi-Fi (o el computador conectado al router del Wi-Fi).
+- Si la red de Windows es "Pública", el firewall bloquea a los celulares. Cuando Windows
+  pregunte, marca también "Redes públicas", o cambia la red a "Privada" en
+  Configuración > Red e Internet > Wi-Fi > (tu red) > Tipo de perfil de red.
+- Si en el computador quedó abierto el backend de desarrollo (npm run dev) en el puerto
+  3000, ciérralo antes: SARA.exe necesita ese puerto.
 
 PARA CERRAR
 Cierra la ventana negra de SARA o pulsa Ctrl+C. La base de datos se apaga sola.
